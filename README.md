@@ -1,6 +1,6 @@
 # 0bsidian
 
-A browser homepage and pomodoro timer set on a new picture every day. It runs on Cloudflare Workers with no framework and no API keys. The code is TypeScript, compiled to plain scripts by a small build step.
+A browser homepage and pomodoro timer set on a new picture every day. It runs on Cloudflare Workers with no framework and no API keys. The page is TypeScript, compiled to plain scripts; the picture API is a Worker written in Rust.
 
 ## Features
 
@@ -33,7 +33,11 @@ Everything a visitor saves (tasks, shortcuts, settings, history) stays in their 
 | `styles.css` | Styles; `data-tone="light"` flips the tokens for bright pictures |
 | `src/site/boot.ts` → `boot.js` | Re-applies the last picture's colours before first paint |
 | `src/site/app.ts` → `app.js` | Everything in the browser |
-| `src/worker/worker.ts` | The picture API (bundled by wrangler) |
+| `src/worker/api.rs` | The picture API (Rust, compiled to WebAssembly) |
+| `src/worker/js.rs` | The JavaScript string and number rules the API keeps from its TypeScript original |
+| `src/worker/worker_entry.rs` | Workers runtime glue: fetch event, edge cache, upstream requests |
+| `scripts/build-worker.sh`, `rust-toolchain.toml` | Builds the worker; the pinned Rust version |
+| `tests/` | `cases.json`, recorded from the TypeScript worker (`tests/ref/`), replayed by `cargo test` |
 | `src/sw/sw.ts` → `sw.js` | Offline app shell and notification clicks |
 | `scripts/build.mjs` | Compiles the three browser scripts with esbuild |
 | `_headers` | Security headers and the CSP (same-origin only) |
@@ -48,19 +52,22 @@ Everything a visitor saves (tasks, shortcuts, settings, history) stays in their 
 
 ## Development
 
+Needs Node and [Rust](https://rustup.rs) (the version in `rust-toolchain.toml` installs itself).
+
 ```bash
 npm install
 npx wrangler dev
 ```
 
-The site runs at `http://localhost:8787` and fetches real pictures. Pushing to `main` deploys it through Cloudflare Workers Builds.
+The site runs at `http://localhost:8787` and fetches real pictures. Pushing to `main` deploys it through Cloudflare Workers Builds, which installs Rust for the build.
 
 ### TypeScript and the build
 
-Edit the files in `src/`, not `app.js`, `boot.js` or `sw.js`: those three are generated and not committed. `wrangler.jsonc` runs `npm run build` before every `wrangler dev` and `wrangler deploy` (and `wrangler dev` rebuilds when `src/` changes), so the deploy itself is unchanged.
+Edit the files in `src/`, not `app.js`, `boot.js` or `sw.js`: those three are generated and not committed. `wrangler.jsonc` runs `npm run build` before every `wrangler dev` and `wrangler deploy` (and `wrangler dev` rebuilds when `src/` changes).
 
-- `npm run typecheck` checks all three parts in strict mode. Each has its own `tsconfig.json` because each runs somewhere different: the page (DOM), the service worker (WebWorker) and the Cloudflare Worker (Workers runtime).
-- `npm run build` type-checks, then writes `app.js`, `boot.js` and `sw.js` to the root, where they are served from the same addresses as before. A type error stops the build, and so the deploy.
+- `npm run typecheck` checks the page (DOM) and the service worker (WebWorker) in strict mode, each with its own `tsconfig.json`.
+- `npm run build` type-checks, writes `app.js`, `boot.js` and `sw.js` to the root, then builds the Rust worker into `build/`. Any error stops the build, and so the deploy.
+- `npm test` (`cargo test`) replays `tests/cases.json`: every function result and whole request the TypeScript worker gave, byte for byte, lone surrogates included. To re-record after an intended change, edit `tests/ref/worker.ts`, then `node tests/ref/build-ref.mjs && node tests/ref/record.mjs`.
 - Files in `src/`, `scripts/` and the configs are kept out of the served files by `.assetsignore`.
 
 MIT licence
