@@ -1,6 +1,6 @@
 # 0bsidian
 
-A browser homepage and pomodoro timer set on a new picture every day. It runs on Cloudflare Workers with no framework, no build step and no API keys.
+A browser homepage and pomodoro timer set on a new picture every day. It runs on Cloudflare Workers with no framework and no API keys. The code is TypeScript, compiled to plain scripts by a small build step.
 
 ## Features
 
@@ -31,18 +31,19 @@ Everything a visitor saves (tasks, shortcuts, settings, history) stays in their 
 |---|---|
 | `index.html`, `about.html`, `about.css` | Pages |
 | `styles.css` | Styles; `data-tone="light"` flips the tokens for bright pictures |
-| `boot.js` | Re-applies the last picture's colours before first paint |
-| `app.js` | Everything in the browser |
-| `worker.js` | The picture API |
-| `sw.js` | Offline app shell and notification clicks |
+| `src/site/boot.ts` → `boot.js` | Re-applies the last picture's colours before first paint |
+| `src/site/app.ts` → `app.js` | Everything in the browser |
+| `src/worker/worker.ts` | The picture API (bundled by wrangler) |
+| `src/sw/sw.ts` → `sw.js` | Offline app shell and notification clicks |
+| `scripts/build.mjs` | Compiles the three browser scripts with esbuild |
 | `_headers` | Security headers and the CSP (same-origin only) |
 | `robots.txt`, `sitemap.xml`, `llms.txt` | Crawler files |
 
 ## Maintenance notes
 
-- After changing `styles.css`, `app.js` or `boot.js`: bump its `?v=` in `index.html` and in `sw.js`, and bump `CACHE` in `sw.js`.
-- After changing the shape of the picture list: bump `PICTURE_FEED_VERSION` in `app.js`.
-- After changing the default shortcuts (`DEFAULT_SHORTCUTS` in `app.js`): bump `DEFAULT_SHORTCUTS_VERSION` so existing browsers pick them up once.
+- After changing `styles.css`, `app.ts` or `boot.ts`: bump its `?v=` in `index.html` and in `sw.ts`, and bump `CACHE` in `sw.ts`.
+- After changing the shape of the picture list: bump `PICTURE_FEED_VERSION` in `app.ts`.
+- After changing the default shortcuts (`DEFAULT_SHORTCUTS` in `app.ts`): bump `DEFAULT_SHORTCUTS_VERSION` so existing browsers pick them up once.
 - `BING_MARKET` in `wrangler.jsonc` sets the Bing region (`en-US`, `en-GB`, …).
 
 ## Development
@@ -53,5 +54,13 @@ npx wrangler dev
 ```
 
 The site runs at `http://localhost:8787` and fetches real pictures. Pushing to `main` deploys it through Cloudflare Workers Builds.
+
+### TypeScript and the build
+
+Edit the files in `src/`, not `app.js`, `boot.js` or `sw.js`: those three are generated and not committed. `wrangler.jsonc` runs `npm run build` before every `wrangler dev` and `wrangler deploy` (and `wrangler dev` rebuilds when `src/` changes), so the deploy itself is unchanged.
+
+- `npm run typecheck` checks all three parts in strict mode. Each has its own `tsconfig.json` because each runs somewhere different: the page (DOM), the service worker (WebWorker) and the Cloudflare Worker (Workers runtime).
+- `npm run build` type-checks, then writes `app.js`, `boot.js` and `sw.js` to the root, where they are served from the same addresses as before. A type error stops the build, and so the deploy.
+- Files in `src/`, `scripts/` and the configs are kept out of the served files by `.assetsignore`.
 
 MIT licence

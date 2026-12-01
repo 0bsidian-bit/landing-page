@@ -10,3 +10,8 @@
 node_modules
 node_modules
 node_modules
+
+# Built from src/ by `npm run build`
+/app.js
+/boot.js
+/sw.js
