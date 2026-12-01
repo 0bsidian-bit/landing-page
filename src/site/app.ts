@@ -81,7 +81,7 @@ interface BlackHoleScene {
 }
 type Scene = RidgeScene | BlackHoleScene;
 
-/** One picture from /api/wallpaper (see Picture in worker.ts) */
+/** One picture from /api/wallpaper (built in src/worker/api.rs) */
 interface Picture {
   id: string;
   date?: string | null;

@@ -1,6 +1,6 @@
 // Writes the files the site serves (app.js, boot.js, sw.js) from their TypeScript in src/.
 // Each file is compiled on its own, not bundled, so it stays a plain script like before.
-// The worker isn't built here: wrangler bundles src/worker/worker.ts itself.
+// The worker is Rust (src/worker), built by scripts/build-worker.sh.
 import { build } from 'esbuild';
 
 await build({
