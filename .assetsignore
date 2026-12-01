@@ -5,6 +5,11 @@ node_modules
 .gitignore
 .assetsignore
 src
+build
+target
+tests
+Cargo.toml
+Cargo.lock
 scripts
 .github
 wrangler.jsonc
@@ -14,3 +19,5 @@ README.md
 .dev.vars*
 .env*
 .claude
+rust-toolchain.toml
+rustfmt.toml

@@ -1,0 +1,1018 @@
+//! The picture API: NASA's Astronomy Picture of the Day or Bing's photo of the day, served
+//! through this site so visitors' browsers never contact a third party and the page can read
+//! each photo's colours. Everything else is static.
+//!
+//! This is a port of the old `worker.js` and keeps its behaviour exactly: the recorded cases in
+//! `tests/cases.json` are run against it by `cargo test`. Upstream requests go through the
+//! [`Upstream`] trait, so the same code runs on Workers and in the tests.
+
+use std::cell::Cell;
+use std::sync::OnceLock;
+
+use futures::future::join_all;
+use regex_lite::Regex;
+use serde_json::Value;
+use url::{Url, form_urlencoded};
+
+use crate::js::{self, JsStr, Json, is_ws, js};
+
+pub const LIST_TTL_S: u32 = 1800; // photos change once a day; check every half hour
+pub const IMAGE_TTL_S: u32 = 7 * 86400; // image URLs never change content
+const BING_ORIGIN: &str = "https://www.bing.com";
+const BING_DEFAULT_MARKET: &str = "en-US";
+const BING_DAYS: u32 = 8;
+const BING_RESOLUTIONS: [&str; 4] = ["UHD", "1920x1080", "1080x1920", "400x240"];
+// NASA's APOD feed (the old api.nasa.gov endpoint is being archived); newest 25 entries
+const APOD_API: &str = "https://science.nasa.gov/wp-json/wp/v2/apod-basic?per_page=25";
+const APOD_PAGE: &str = "https://apod.nasa.gov/apod/"; // each day's classic page is apYYMMDD.html
+const APOD_DAYS: usize = 16; // newest entries whose pictures are looked up
+const APOD_LISTED: usize = 12;
+const APOD_THUMB: f64 = 480.0; // longest side, in pixels, of each size offered
+const APOD_SD: f64 = 2048.0;
+const APOD_HD: f64 = 3840.0;
+const APOD_PROBES: i32 = 36; // upstream requests allowed while looking them up (Workers cap subrequests at 50)
+const USER_AGENT: &str = "0bsidian/1.0 (+https://lokeshtewari.uk)";
+const MAX_REDIRECTS: u32 = 3; // image proxy: hops followed, each checked against the source's hosts
+
+// ---------- upstream requests ----------
+
+/// One request to NASA or Bing.
+pub struct Fetch {
+    pub method: &'static str,
+    pub url: String,
+    pub accept: &'static str,
+    pub user_agent: Option<&'static str>,
+    /// `redirect: "manual"`: 3xx answers are returned instead of followed
+    pub manual_redirect: bool,
+}
+
+#[expect(
+    async_fn_in_trait,
+    reason = "used with concrete types only, never as dyn or across threads"
+)]
+pub trait Upstream {
+    type Response: UpstreamResponse;
+    /// `Err` when the request itself fails (network error, bad URL).
+    async fn fetch(&self, request: Fetch) -> Result<Self::Response, ()>;
+}
+
+#[expect(
+    async_fn_in_trait,
+    reason = "used with concrete types only, never as dyn or across threads"
+)]
+pub trait UpstreamResponse {
+    fn status(&self) -> u16;
+    fn header(&self, name: &str) -> Option<String>;
+    async fn text(&mut self) -> Result<String, ()>;
+    fn ok(&self) -> bool {
+        (200..=299).contains(&self.status())
+    }
+}
+
+/// What the worker answers with. `Body::Upstream` passes an image through unread.
+pub struct Reply<R> {
+    pub status: u16,
+    pub headers: Vec<(&'static str, String)>,
+    pub body: Body<R>,
+}
+
+pub enum Body<R> {
+    Text(String),
+    Upstream(R),
+}
+
+/// The JS worker threw (a request the runtime answers with its own 500).
+#[derive(Debug)]
+pub struct Thrown(pub &'static str);
+
+fn json_reply<R>(body: Json, status: u16, extra: &[(&'static str, String)]) -> Reply<R> {
+    let mut headers = vec![
+        ("content-type", "application/json".to_string()),
+        ("x-content-type-options", "nosniff".to_string()),
+        ("x-robots-tag", "noindex".to_string()),
+        ("cache-control", "no-store".to_string()),
+    ];
+    for (name, value) in extra {
+        match headers.iter_mut().find(|(n, _)| n == name) {
+            Some(h) => h.1 = value.clone(),
+            None => headers.push((name, value.clone())),
+        }
+    }
+    Reply {
+        status,
+        headers,
+        body: Body::Text(body.stringify()),
+    }
+}
+
+fn error<R>(message: &str, status: u16) -> Reply<R> {
+    json_reply(Json::Obj(vec![("error", Json::str(message))]), status, &[])
+}
+
+/// `/^image\/(jpeg|png|webp|gif|avif)\b/i`: formats every browser can show
+pub fn is_image_type(content_type: &str) -> bool {
+    let t = content_type.as_bytes();
+    if t.len() < 6 || !t[..6].eq_ignore_ascii_case(b"image/") {
+        return false;
+    }
+    let rest = &t[6..];
+    ["jpeg", "png", "webp", "gif", "avif"].iter().any(|f| {
+        rest.len() >= f.len()
+            && rest[..f.len()].eq_ignore_ascii_case(f.as_bytes())
+            && rest
+                .get(f.len())
+                .is_none_or(|c| !(c.is_ascii_alphanumeric() || *c == b'_'))
+    })
+}
+
+fn image_url(params: &[(&str, &str)]) -> String {
+    let query = form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(params)
+        .finish();
+    format!("/api/wallpaper/image?{query}")
+}
+
+/// `typeof text === "string" ? text.trim().slice(0, max) : ""`
+pub fn clip(text: Option<&Value>, max: usize) -> JsStr {
+    match text {
+        Some(Value::String(s)) => js::head(js::trim(&js(s)), max).to_vec(),
+        _ => JsStr::new(),
+    }
+}
+
+/// `url.searchParams` for a URL's query (without its leading `?`). A further `?` is part of
+/// the first name, as in JS: `??w=1` has a parameter named `?w`.
+pub fn search_params(query: &str) -> Vec<(String, String)> {
+    form_urlencoded::parse(query.as_bytes()).into_owned().collect()
+}
+
+fn param<'a>(params: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    params.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+}
+
+/// `searchParams.set(name, value)`: the first entry takes the value, later ones go
+fn set_param(params: &mut Vec<(String, String)>, name: &str, value: String) {
+    match params.iter().position(|(k, _)| k == name) {
+        Some(i) => {
+            params[i].1 = value;
+            let mut seen = 0;
+            params.retain(|(k, _)| {
+                if k != name {
+                    return true;
+                }
+                seen += 1;
+                seen == 1
+            });
+        }
+        None => params.push((name.to_string(), value)),
+    }
+}
+
+// ---------- sources ----------
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Source {
+    Apod,
+    Bing,
+}
+
+/// Only the two sources; any other name (inherited ones like "toString" included) is unknown
+fn source(name: &str) -> Option<Source> {
+    match name {
+        "apod" => Some(Source::Apod),
+        "bing" => Some(Source::Bing),
+        _ => None,
+    }
+}
+
+impl Source {
+    fn name(self) -> &'static str {
+        match self {
+            Source::Apod => "apod",
+            Source::Bing => "bing",
+        }
+    }
+}
+
+// ---------- Bing ----------
+
+pub mod bing {
+    use super::*;
+
+    pub fn market(value: Option<&Value>) -> String {
+        match value {
+            Some(Value::String(m)) if is_market(m) => m.clone(),
+            _ => BING_DEFAULT_MARKET.to_string(),
+        }
+    }
+
+    fn is_market(m: &str) -> bool {
+        let b = m.as_bytes();
+        b.len() == 5
+            && b[..2].iter().all(u8::is_ascii_lowercase)
+            && b[2] == b'-'
+            && b[3..].iter().all(u8::is_ascii_uppercase)
+    }
+
+    /// `/^OHR\.[A-Za-z0-9_-]{1,120}$/`
+    fn is_id(id: &str) -> bool {
+        id.strip_prefix("OHR.").is_some_and(|rest| {
+            (1..=120).contains(&rest.len())
+                && rest
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+        })
+    }
+
+    /// "Some place, Some country (© Photographer/Agency)" → caption and credit, as
+    /// `/^(.*?)\s*\((©[^)]*)\)\s*$/`
+    pub fn split_copyright(text: &[u16]) -> (JsStr, JsStr) {
+        let limit = text
+            .iter()
+            .position(|&c| js::is_line_terminator(c))
+            .unwrap_or(text.len());
+        for i in 0..=limit {
+            let mut j = i;
+            while j < text.len() && is_ws(text[j]) {
+                j += 1;
+            }
+            if text.get(j) != Some(&(b'(' as u16)) || text.get(j + 1) != Some(&0xa9) {
+                continue;
+            }
+            let Some(k) = text[j + 2..].iter().position(|&c| c == b')' as u16).map(|p| p + j + 2) else {
+                continue;
+            };
+            if text[k + 1..].iter().all(|&c| is_ws(c)) {
+                return (text[..i].to_vec(), text[j + 1..k].to_vec());
+            }
+        }
+        (text.to_vec(), JsStr::new())
+    }
+
+    pub fn copyright_json(text: &[u16]) -> Json {
+        let (caption, credit) = split_copyright(text);
+        Json::Obj(vec![("caption", Json::Str(caption)), ("credit", Json::Str(credit))])
+    }
+
+    /// One entry of Bing's archive, or `None` to leave it out
+    pub fn parse(img: &Value) -> Option<Json> {
+        if !js::truthy(Some(img)) {
+            return None;
+        }
+        // `String(img.urlbase || "")`
+        let urlbase = img
+            .get("urlbase")
+            .filter(|b| js::truthy(Some(b)))
+            .map(|b| js::lossy(&js::to_string(b)));
+        let query = urlbase.as_deref().unwrap_or("").split('?').nth(1).unwrap_or("");
+        let params = search_params(query);
+        let id = param(&params, "id").filter(|id| is_id(id))?;
+        let date = match img.get("startdate") {
+            Some(Value::String(d)) if d.len() == 8 && d.bytes().all(|c| c.is_ascii_digit()) => Json::str(d),
+            _ => Json::Null,
+        };
+        let (caption, credit) = split_copyright(&clip(img.get("copyright"), 400));
+        let link = match img.get("copyrightlink") {
+            Some(Value::String(l)) if l.starts_with(&format!("{BING_ORIGIN}/")) => Json::str(l),
+            _ => Json::Null,
+        };
+        let src = |res: &str| Json::str(&image_url(&[("source", "bing"), ("id", id), ("res", res)]));
+        Some(Json::Obj(vec![
+            ("id", Json::str(&format!("bing:{id}"))),
+            ("date", date),
+            ("title", Json::Str(clip(img.get("title"), 200))),
+            ("caption", Json::Str(caption)),
+            ("credit", Json::Str(credit)),
+            ("link", link),
+            (
+                "src",
+                Json::Obj(vec![
+                    ("thumb", src("400x240")),
+                    ("sd", src("1920x1080")),
+                    ("hd", src("UHD")),
+                    ("portrait", src("1080x1920")),
+                ]),
+            ),
+        ]))
+    }
+
+    pub async fn list<U: Upstream>(up: &U, market: &str) -> Result<Vec<Json>, Thrown> {
+        let url = format!("{BING_ORIGIN}/HPImageArchive.aspx?format=js&idx=0&n={BING_DAYS}&mkt={market}");
+        let failed = Thrown("Bing unavailable");
+        let mut res = up
+            .fetch(Fetch {
+                method: "GET",
+                url,
+                accept: "application/json",
+                user_agent: None,
+                manual_redirect: false,
+            })
+            .await
+            .map_err(|_| Thrown("fetch failed"))?;
+        if !res.ok() {
+            return Err(failed);
+        }
+        let text = res.text().await.map_err(|_| Thrown("body"))?;
+        let data: Value = serde_json::from_str(&text).map_err(|_| Thrown("SyntaxError"))?;
+        let mut images = Vec::new();
+        if let Some(Value::Array(items)) = data.get("images") {
+            images.extend(items.iter().filter_map(parse));
+        }
+        Ok(images)
+    }
+
+    pub fn image(params: &[(String, String)]) -> Option<String> {
+        let id = param(params, "id").unwrap_or("");
+        let res = param(params, "res").filter(|r| !r.is_empty()).unwrap_or("1920x1080");
+        (is_id(id) && BING_RESOLUTIONS.contains(&res)).then(|| format!("{BING_ORIGIN}/th?id={id}_{res}.jpg"))
+    }
+
+    /// Where the image proxy may follow a redirect to (`None`: nowhere)
+    pub fn redirect_target(url: &Url) -> Option<String> {
+        (url.origin().ascii_serialization() == BING_ORIGIN && url.username().is_empty() && url.password().is_none())
+            .then(|| url.to_string())
+    }
+}
+
+// ---------- NASA's Astronomy Picture of the Day ----------
+
+pub mod apod {
+    use super::*;
+
+    const NAMED: [(&str, &str); 13] = [
+        ("amp", "&"),
+        ("lt", "<"),
+        ("gt", ">"),
+        ("quot", "\""),
+        ("apos", "'"),
+        ("nbsp", "\u{a0}"),
+        ("rsquo", "’"),
+        ("lsquo", "‘"),
+        ("rdquo", "”"),
+        ("ldquo", "“"),
+        ("ndash", "–"),
+        ("mdash", "—"),
+        ("hellip", "…"),
+    ];
+
+    const AMP: u16 = b'&' as u16;
+    const HASH: u16 = b'#' as u16;
+    const SEMI: u16 = b';' as u16;
+
+    fn digit(c: u16, radix: u32) -> Option<u32> {
+        char::from_u32(c as u32)
+            .filter(char::is_ascii)
+            .and_then(|c| c.to_digit(radix))
+    }
+
+    /// One pass of `/&#x([0-9a-f]{1,6});/gi` (hex) or `/&#(\d{1,7});/g` (decimal), each match
+    /// replaced by `Apod.char`: the character, or a space for 0 or a value past U+10FFFF
+    fn numeric_entities(s: &[u16], hex: bool) -> JsStr {
+        let (radix, skip, most) = if hex { (16, 3, 6) } else { (10, 2, 7) };
+        let mut out = JsStr::with_capacity(s.len());
+        let mut i = 0;
+        while i < s.len() {
+            let opens = s[i] == AMP
+                && s.get(i + 1) == Some(&HASH)
+                && (!hex || matches!(s.get(i + 2), Some(&c) if c == b'x' as u16 || c == b'X' as u16));
+            if opens {
+                let start = i + skip;
+                let value = s
+                    .get(start..)
+                    .unwrap_or_default()
+                    .iter()
+                    .map_while(|&c| digit(c, radix))
+                    .take(most + 1)
+                    .collect::<Vec<u32>>();
+                if (1..=most).contains(&value.len()) && s.get(start + value.len()) == Some(&SEMI) {
+                    let code = value.iter().fold(0u32, |v, &d| v * radix + d);
+                    if code == 0 || js::from_code_point(f64::from(code), &mut out).is_none() {
+                        out.push(b' ' as u16);
+                    }
+                    i = start + value.len() + 1;
+                    continue;
+                }
+            }
+            out.push(s[i]);
+            i += 1;
+        }
+        out
+    }
+
+    /// `named[n.toLowerCase()] ?? m`, where `named` is a plain object: "constructor" finds
+    /// `Object`, which `.replace` turns into its source text
+    fn named_entity(name: &str) -> Option<&'static str> {
+        if name == "constructor" {
+            return Some("function Object() { [native code] }");
+        }
+        NAMED.iter().find(|(k, _)| *k == name).map(|(_, v)| *v)
+    }
+
+    /// The feed's text fields are HTML; reduce them to plain text
+    pub fn text(html: Option<&Value>, max: usize) -> JsStr {
+        let Some(Value::String(html)) = html else {
+            return JsStr::new();
+        };
+        let s = js(html);
+        // tags → a space
+        let mut t = JsStr::with_capacity(s.len());
+        let mut i = 0;
+        while i < s.len() {
+            if s[i] == b'<' as u16
+                && let Some(end) = s[i + 1..].iter().position(|&c| c == b'>' as u16)
+            {
+                t.push(b' ' as u16);
+                i += end + 2;
+                continue;
+            }
+            t.push(s[i]);
+            i += 1;
+        }
+        let t = numeric_entities(&t, true);
+        let t = numeric_entities(&t, false);
+        // named entities
+        let mut n = JsStr::with_capacity(t.len());
+        let mut i = 0;
+        while i < t.len() {
+            if t[i] == AMP {
+                let letters = t[i + 1..]
+                    .iter()
+                    .take_while(|&&c| c < 0x80 && (c as u8).is_ascii_alphabetic())
+                    .count();
+                if letters > 0 && t.get(i + 1 + letters) == Some(&SEMI) {
+                    let name: String = t[i + 1..i + 1 + letters]
+                        .iter()
+                        .map(|&c| (c as u8).to_ascii_lowercase() as char)
+                        .collect();
+                    if let Some(ch) = named_entity(&name) {
+                        n.extend(js(ch));
+                    } else {
+                        n.extend_from_slice(&t[i..i + letters + 2]);
+                    }
+                    i += letters + 2;
+                    continue;
+                }
+            }
+            n.push(t[i]);
+            i += 1;
+        }
+        // whitespace runs → one space, then no space before punctuation
+        let w = collapse_ws(&n);
+        let mut p = JsStr::with_capacity(w.len());
+        let mut i = 0;
+        while i < w.len() {
+            if is_ws(w[i]) {
+                let mut j = i;
+                while j < w.len() && is_ws(w[j]) {
+                    j += 1;
+                }
+                if j < w.len() && b",.;:!?".iter().any(|&b| b as u16 == w[j]) {
+                    p.push(w[j]);
+                    i = j + 1;
+                } else {
+                    p.extend_from_slice(&w[i..j]);
+                    i = j;
+                }
+                continue;
+            }
+            p.push(w[i]);
+            i += 1;
+        }
+        js::head(js::trim(&p), max).to_vec()
+    }
+
+    fn collapse_ws(s: &[u16]) -> JsStr {
+        let mut out = JsStr::with_capacity(s.len());
+        let mut in_run = false;
+        for &c in s {
+            if is_ws(c) {
+                if !in_run {
+                    out.push(b' ' as u16);
+                }
+                in_run = true;
+            } else {
+                out.push(c);
+                in_run = false;
+            }
+        }
+        out
+    }
+
+    /// The first sentence of NASA's explanation, as a caption: `/^(.{20,220}?[.?!])(\s|$)/`,
+    /// else the first 180 characters cut at a word
+    pub fn first_sentence(text: &[u16]) -> JsStr {
+        // `.` stops at a line break; the sentence ends at text[n], after n characters
+        let limit = text
+            .iter()
+            .position(|&c| js::is_line_terminator(c))
+            .unwrap_or(text.len());
+        for n in 20..=220.min(limit) {
+            if n >= text.len() {
+                break;
+            }
+            if b".?!".iter().any(|&b| b as u16 == text[n]) && text.get(n + 1).is_none_or(|&c| is_ws(c)) {
+                return text[..=n].to_vec();
+            }
+        }
+        if text.len() <= 180 {
+            return text.to_vec();
+        }
+        let cut = &text[..180];
+        let end = match cut.iter().rposition(|&c| is_ws(c)) {
+            Some(last) => {
+                let mut start = last;
+                while start > 0 && is_ws(cut[start - 1]) {
+                    start -= 1;
+                }
+                start
+            }
+            None => cut.len(),
+        };
+        let mut out = cut[..end].to_vec();
+        out.push(0x2026);
+        out
+    }
+
+    /// Only images on NASA's own hosts are passed through; the proxy also checks the
+    /// response really is an image
+    pub fn image_source(raw: Option<&Value>) -> Option<String> {
+        match raw {
+            Some(Value::String(s)) => image_source_str(s),
+            _ => None,
+        }
+    }
+
+    pub fn image_source_str(raw: &str) -> Option<String> {
+        if raw.encode_utf16().count() > 500 {
+            return None;
+        }
+        let raw = match raw.strip_prefix("http:") {
+            Some(rest) => format!("https:{rest}"),
+            None => raw.to_string(),
+        };
+        let mut url = Url::parse(&raw).ok()?;
+        if url.scheme() != "https"
+            || !url.username().is_empty()
+            || url.password().is_some_and(|p| !p.is_empty())
+            || url.port().is_some()
+        {
+            return None;
+        }
+        let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+        if host != "nasa.gov" && !host.ends_with(".nasa.gov") {
+            return None;
+        }
+        // The site header's logo, which the feed returns when it can't find the picture
+        let path = url.path().to_ascii_lowercase();
+        if path.contains("nasa-logo") || path.contains("/themes/") {
+            return None;
+        }
+        url.set_fragment(None);
+        Some(url.to_string())
+    }
+
+    /// "2026-10-29…" → "20261029"
+    pub fn day(d: &Value) -> Option<String> {
+        let s = d
+            .get("date")
+            .filter(|v| js::truthy(Some(v)))
+            .map(js::to_string)
+            .unwrap_or_default();
+        let is_digit = |c: u16| (b'0' as u16..=b'9' as u16).contains(&c);
+        let dash = b'-' as u16;
+        s.windows(10).find_map(|w| {
+            let ok = w[..4].iter().all(|&c| is_digit(c))
+                && w[4] == dash
+                && w[5..7].iter().all(|&c| is_digit(c))
+                && w[7] == dash
+                && w[8..].iter().all(|&c| is_digit(c));
+            ok.then(|| w.iter().filter(|&&c| c != dash).map(|&c| c as u8 as char).collect())
+        })
+    }
+
+    /// Upstream requests left while building one list
+    pub struct Budget(Cell<i32>);
+
+    impl Budget {
+        pub fn new(n: i32) -> Self {
+            Budget(Cell::new(n))
+        }
+    }
+
+    /// A request to NASA while building the list, or `None` once the budget is spent
+    async fn upstream<U: Upstream>(
+        up: &U,
+        budget: &Budget,
+        method: &'static str,
+        url: &str,
+        accept: &'static str,
+    ) -> Option<U::Response> {
+        let left = budget.0.get();
+        budget.0.set(left - 1);
+        if left <= 0 {
+            return None;
+        }
+        up.fetch(Fetch {
+            method,
+            url: url.to_string(),
+            accept,
+            user_agent: Some(USER_AGENT),
+            manual_redirect: false,
+        })
+        .await
+        .ok()
+    }
+
+    /// Whether the URL really answers with a picture a browser can show
+    async fn is_image<U: Upstream>(up: &U, budget: &Budget, url: &str) -> bool {
+        match upstream(up, budget, "HEAD", url, "image/*").await {
+            Some(res) => res.ok() && is_image_type(&res.header("content-type").unwrap_or_default()),
+            None => false,
+        }
+    }
+
+    fn page_patterns() -> Option<&'static [Regex; 2]> {
+        static PATTERNS: OnceLock<Option<[Regex; 2]>> = OnceLock::new();
+        PATTERNS.get_or_init(|| {
+            // JS `\s`, spelled out: regex-lite's `\s` is ASCII only
+            let ws = "\t\n\u{b}\u{c}\r \u{a0}\u{1680}\u{2000}-\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}";
+            let file = format!(
+                r#"["']?((?:https?://apod\.nasa\.gov/apod/)?image/[^"'{ws}>]+\.(?:jpe?g|png|webp|gif|avif))["'{ws}>]"#
+            );
+            Some([
+                Regex::new(&format!(r#"(?i)<a[{ws}][^>]*href[{ws}]*=[{ws}]*{file}"#)).ok()?,
+                Regex::new(&format!(r#"(?i)<img[{ws}][^>]*src[{ws}]*=[{ws}]*{file}"#)).ok()?,
+            ])
+        })
+        .as_ref()
+    }
+
+    /// The picture on the day's classic page: `<a href="image/2610/Name.jpg"><img src="image/2610/Name_1024.jpg">`
+    pub async fn page_image<U: Upstream>(up: &U, budget: &Budget, compact: &str) -> Option<String> {
+        let url = format!("{APOD_PAGE}ap{}.html", &compact[2..]);
+        let mut res = upstream(up, budget, "GET", &url, "text/html").await?;
+        if !res.ok() {
+            return None;
+        }
+        let html = res.text().await.unwrap_or_default();
+        // The linked full-size file first, then the picture shown on the page
+        let [link, img] = page_patterns()?;
+        let found = link.captures(&html).or_else(|| img.captures(&html))?;
+        let href = Url::parse(APOD_PAGE).ok()?.join(&found[1]).ok()?;
+        image_source_str(href.as_str())
+    }
+
+    /// hdurl is the full image (a still frame on video days) and url is usually the article.
+    /// The feed sometimes gives a page, a logo placeholder or a missing file instead, so each
+    /// one is checked, then the day's page on apod.nasa.gov is tried.
+    async fn find_image<U: Upstream>(up: &U, budget: &Budget, d: &Value, compact: Option<&str>) -> Option<String> {
+        let mut candidates: Vec<String> = Vec::new();
+        for c in [image_source(d.get("hdurl")), image_source(d.get("url"))]
+            .into_iter()
+            .flatten()
+        {
+            if !candidates.contains(&c) {
+                candidates.push(c);
+            }
+        }
+        for url in &candidates {
+            if is_image(up, budget, url).await {
+                return Some(url.clone());
+            }
+        }
+        let from_page = match compact {
+            Some(c) => page_image(up, budget, c).await,
+            None => None,
+        }?;
+        (!candidates.contains(&from_page) && is_image(up, budget, &from_page).await).then_some(from_page)
+    }
+
+    /// NASA's image host resizes on request ("…/dynamicimage/…?w=&h="). Ask for the size the
+    /// page needs, never larger than the original (the host would scale it up).
+    pub fn sized(image: &str, max: f64) -> String {
+        let Ok(mut url) = Url::parse(image) else {
+            return image.to_string();
+        };
+        if url.host_str() != Some("assets.science.nasa.gov") || !url.path().starts_with("/dynamicimage/") {
+            return image.to_string();
+        }
+        let mut params = search_params(url.query().unwrap_or(""));
+        let number = |name: &str| {
+            let n = param(&params, name).map_or(0.0, |v| js::string_to_number(&js(v)));
+            if n.is_nan() { 0.0 } else { n }
+        };
+        let (w, h) = (number("w"), number("h"));
+        if w > 0.0 && h > 0.0 {
+            let scale = max / w.max(h);
+            if scale >= 1.0 {
+                return image.to_string();
+            }
+            set_param(&mut params, "w", js::number_to_string(js::round(w * scale)));
+            set_param(&mut params, "h", js::number_to_string(js::round(h * scale)));
+        } else if max <= APOD_THUMB {
+            // Original size unknown: only the thumbnail is worth the risk of scaling up
+            set_param(&mut params, "w", js::number_to_string(max));
+            set_param(&mut params, "h", js::number_to_string(max));
+        } else {
+            return image.to_string();
+        }
+        let query = form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(&params)
+            .finish();
+        url.set_query(if query.is_empty() { None } else { Some(&query) });
+        url.to_string()
+    }
+
+    /// `/^https:\/\/([a-z0-9-]+\.)*nasa\.gov\//i`
+    fn is_nasa_link(link: &str) -> bool {
+        let lower = link.to_ascii_lowercase();
+        let Some(rest) = lower.strip_prefix("https://") else {
+            return false;
+        };
+        let Some(at) = rest.find("nasa.gov/") else { return false };
+        let labels = &rest[..at];
+        labels.is_empty()
+            || labels.strip_suffix('.').is_some_and(|l| {
+                l.split('.')
+                    .all(|part| !part.is_empty() && part.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-'))
+            })
+    }
+
+    /// `/^(image\s+)?credits?(\s*(and|&)\s*copyright)?\s*:\s*/i` removed from the start
+    fn strip_credit_label(s: &[u16]) -> &[u16] {
+        let word = |at: usize, w: &str| -> Option<usize> {
+            let end = at + w.len();
+            (end <= s.len()
+                && s[at..end]
+                    .iter()
+                    .zip(w.bytes())
+                    .all(|(&c, b)| js::ascii_lower(c) == b as u16))
+            .then_some(end)
+        };
+        let spaces = |mut at: usize| {
+            while at < s.len() && is_ws(s[at]) {
+                at += 1;
+            }
+            at
+        };
+        let after_label = |at: usize| -> Option<usize> {
+            let mut i = word(at, "credit")?;
+            if word(i, "s").is_some() {
+                i += 1;
+            }
+            let copyright = || {
+                let j = spaces(i);
+                let j = word(j, "and").or_else(|| word(j, "&"))?;
+                word(spaces(j), "copyright")
+            };
+            if let Some(j) = copyright()
+                && let Some(k) = word(spaces(j), ":")
+            {
+                return Some(spaces(k));
+            }
+            word(spaces(i), ":").map(spaces)
+        };
+        let image_prefix = word(0, "image").filter(|&i| i < s.len() && is_ws(s[i])).map(spaces);
+        match image_prefix.and_then(after_label).or_else(|| after_label(0)) {
+            Some(end) => &s[end..],
+            None => s,
+        }
+    }
+
+    pub async fn parse<U: Upstream>(up: &U, budget: &Budget, d: &Value) -> Option<Json> {
+        let compact = day(d);
+        let image = find_image(up, budget, d, compact.as_deref()).await?;
+        let src = |max: f64| Json::str(&image_url(&[("source", "apod"), ("u", &sized(&image, max))]));
+        let link = ["permalink", "url", "basic_html_url"]
+            .iter()
+            .find_map(|k| {
+                d.get(*k)
+                    .and_then(Value::as_str)
+                    .filter(|l| is_nasa_link(l))
+                    .map(str::to_string)
+            })
+            .unwrap_or_else(|| match &compact {
+                Some(c) => format!("https://apod.nasa.gov/apod/ap{}.html", &c[2..]),
+                None => "https://apod.nasa.gov/apod/".to_string(),
+            });
+        let credit_text = text(d.get("credit"), 160);
+        let credit = strip_credit_label(&credit_text);
+        let holder = text(d.get("copyright"), 120);
+        let owned = !holder.is_empty()
+            && !js::contains_ascii_ci(&holder, "public domain")
+            && !js::contains(&js::to_lower(credit), &js::to_lower(&holder));
+        let mut parts: Vec<JsStr> = Vec::new();
+        if !credit.is_empty() {
+            parts.push([js("Image: "), credit.to_vec()].concat());
+        }
+        if owned {
+            parts.push([js("© "), holder].concat());
+        }
+        let mut credit_line = parts.join(&js(" · ")[..]);
+        if credit_line.is_empty() {
+            credit_line = js("Image: NASA");
+        }
+        credit_line.push(b'.' as u16);
+        let media = d
+            .get("media_type")
+            .filter(|v| js::truthy(Some(v)))
+            .map(js::to_string)
+            .unwrap_or_default();
+        let video = js::to_lower(&media) == js("video");
+        let mut caption = first_sentence(&text(d.get("explanation"), 1500));
+        if video {
+            caption.extend(js(" (A video on NASA's site; this is a still from it.)"));
+        }
+        let id_tail = match (&compact, d.get("post_id")) {
+            (Some(c), _) => js(c),
+            (None, Some(p)) if js::truthy(Some(p)) => js::to_string(p),
+            _ => js(&image[image.len().saturating_sub(48)..]),
+        };
+        let title = text(d.get("title"), 200);
+        Some(Json::Obj(vec![
+            ("id", Json::Str([js("apod:"), id_tail].concat())),
+            ("date", Json::opt(compact)),
+            ("title", Json::Str(title)),
+            ("caption", Json::Str(caption)),
+            ("credit", Json::Str(credit_line)),
+            ("link", Json::str(&link)),
+            (
+                "src",
+                Json::Obj(vec![
+                    ("thumb", src(APOD_THUMB)),
+                    ("sd", src(APOD_SD)),
+                    ("hd", src(APOD_HD)),
+                    ("portrait", src(APOD_SD)),
+                ]),
+            ),
+        ]))
+    }
+
+    pub async fn list<U: Upstream>(up: &U) -> Result<Vec<Json>, Thrown> {
+        let mut res = up
+            .fetch(Fetch {
+                method: "GET",
+                url: APOD_API.to_string(),
+                accept: "application/json",
+                user_agent: Some(USER_AGENT),
+                manual_redirect: false,
+            })
+            .await
+            .map_err(|_| Thrown("fetch failed"))?;
+        if !res.ok() {
+            return Err(Thrown("APOD unavailable"));
+        }
+        let text = res.text().await.map_err(|_| Thrown("body"))?;
+        let data: Value = serde_json::from_str(&text).map_err(|_| Thrown("SyntaxError"))?;
+        let mut entries: Vec<&Value> = match &data {
+            Value::Array(items) => items.iter().filter(|d| d.is_object() || d.is_array()).collect(),
+            _ => Vec::new(),
+        };
+        entries.sort_by_cached_key(|d| std::cmp::Reverse(day(d).unwrap_or_default()));
+        entries.truncate(APOD_DAYS);
+        // All entries are looked up at once, sharing one budget, as `Promise.all` did
+        let budget = Budget::new(APOD_PROBES);
+        let parsed = join_all(entries.iter().map(|d| parse(up, &budget, d))).await;
+        let mut images: Vec<Json> = parsed.into_iter().flatten().collect();
+        images.truncate(APOD_LISTED);
+        Ok(images)
+    }
+
+    pub fn image(params: &[(String, String)]) -> Option<String> {
+        image_source_str(param(params, "u").unwrap_or(""))
+    }
+
+    /// Where the image proxy may follow a redirect to: the same NASA hosts it accepts, over https
+    pub fn redirect_target(url: &Url) -> Option<String> {
+        image_source_str(url.as_str())
+    }
+}
+
+// ---------- requests ----------
+
+/// What a request needs, before any upstream request is made.
+pub enum Plan<R> {
+    Reply(Reply<R>),
+    /// `GET /api/wallpaper`: built by [`list`], cached at the edge
+    List(Source),
+    /// `GET /api/wallpaper/image`: built by [`image`], cached at the edge
+    Image(Source, String),
+}
+
+pub fn plan<R>(method: &str, url: &str) -> Result<Plan<R>, Thrown> {
+    if method != "GET" && method != "HEAD" {
+        return Ok(Plan::Reply(json_reply(
+            Json::Obj(vec![("error", Json::str("Method not allowed"))]),
+            405,
+            &[("allow", "GET, HEAD".to_string())],
+        )));
+    }
+    let url = Url::parse(url).map_err(|_| Thrown("TypeError: Invalid URL"))?;
+    let params = search_params(url.query().unwrap_or(""));
+    match url.path() {
+        "/api/wallpaper" => {
+            let name = param(&params, "source").filter(|s| !s.is_empty()).unwrap_or("apod");
+            Ok(match source(name) {
+                Some(s) => Plan::List(s),
+                None => Plan::Reply(error("Unknown source", 400)),
+            })
+        }
+        "/api/wallpaper/image" => {
+            let upstream = match param(&params, "source").and_then(source) {
+                Some(s @ Source::Apod) => apod::image(&params).map(|u| (s, u)),
+                Some(s @ Source::Bing) => bing::image(&params).map(|u| (s, u)),
+                None => None,
+            };
+            Ok(match upstream {
+                Some((s, u)) => Plan::Image(s, u),
+                None => Plan::Reply(error("Unknown photo", 400)),
+            })
+        }
+        _ => Ok(Plan::Reply(error("Not found", 404))),
+    }
+}
+
+/// The edge-cache key for a planned request: its URL with only the parameters the answer
+/// depends on, so extra query strings can't force upstream fetches. `None` for answers that
+/// are not cached.
+pub fn cache_key<R>(request_url: &str, plan: &Plan<R>) -> Option<String> {
+    let params: Vec<(&str, &str)> = match plan {
+        Plan::Reply(_) => return None,
+        Plan::List(source) => vec![("source", source.name())],
+        Plan::Image(source, upstream) => vec![("source", source.name()), ("upstream", upstream)],
+    };
+    let mut url = Url::parse(request_url).ok()?;
+    url.set_query(Some(
+        &form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(params)
+            .finish(),
+    ));
+    Some(url.to_string())
+}
+
+pub async fn list<U: Upstream>(up: &U, source: Source, market: Option<&Value>) -> Reply<U::Response> {
+    let images = match source {
+        Source::Apod => apod::list(up).await,
+        Source::Bing => bing::list(up, &bing::market(market)).await,
+    };
+    match images {
+        Ok(images) if images.is_empty() => error("No photos", 502),
+        Ok(images) => json_reply(
+            Json::Obj(vec![("images", Json::Arr(images))]),
+            200,
+            &[("cache-control", format!("public, max-age={LIST_TTL_S}"))],
+        ),
+        Err(_) => error("Photo service unavailable", 502),
+    }
+}
+
+/// The image proxy. Redirects are followed one hop at a time, and only to addresses the
+/// source allows, so a redirect on an allowed host can't make this site serve a picture
+/// from elsewhere.
+pub async fn image<U: Upstream>(up: &U, source: Source, url: String) -> Reply<U::Response> {
+    let mut next = url;
+    let mut hop = 0;
+    let upstream = loop {
+        let request = Fetch {
+            method: "GET",
+            url: next.clone(),
+            accept: "image/*",
+            user_agent: Some(USER_AGENT),
+            manual_redirect: true,
+        };
+        let Ok(res) = up.fetch(request).await else {
+            return error("Photo service unavailable", 502);
+        };
+        let status = res.status();
+        if !(300..400).contains(&status) || hop == MAX_REDIRECTS {
+            break res;
+        }
+        let target = res
+            .header("location")
+            .filter(|l| !l.is_empty())
+            .and_then(|l| Url::parse(&next).ok()?.join(&l).ok())
+            .and_then(|u| match source {
+                Source::Bing => bing::redirect_target(&u),
+                Source::Apod => apod::redirect_target(&u),
+            });
+        let Some(target) = target else {
+            return error("Photo not found", 404);
+        };
+        next = target;
+        hop += 1;
+    };
+    let content_type = upstream.header("content-type").unwrap_or_default();
+    if !upstream.ok() || !is_image_type(&content_type) {
+        return error("Photo not found", 404);
+    }
+    Reply {
+        status: 200,
+        headers: vec![
+            ("content-type", content_type),
+            ("cache-control", format!("public, max-age={IMAGE_TTL_S}, immutable")),
+            ("x-content-type-options", "nosniff".to_string()),
+            ("x-robots-tag", "noindex".to_string()),
+        ],
+        body: Body::Upstream(upstream),
+    }
+}

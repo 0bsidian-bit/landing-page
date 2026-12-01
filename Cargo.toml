@@ -1,0 +1,28 @@
+[package]
+name = "landing-page"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "src/worker/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+regex-lite = "0.1"
+ryu-js = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+url = "2"
+futures = { version = "0.3", default-features = false, features = ["alloc", "async-await"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+worker = "0.9"
+
+[dev-dependencies]
+futures = { version = "0.3", features = ["executor"] }
+
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1
+opt-level = "s"

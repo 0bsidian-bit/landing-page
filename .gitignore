@@ -15,3 +15,10 @@ node_modules
 /app.js
 /boot.js
 /sw.js
+
+# Built by `npm run build:worker` (Rust)
+/build/
+/target/
+
+# Compiled from tests/ref/worker.ts by tests/ref/build-ref.mjs
+/tests/ref/worker.mjs
