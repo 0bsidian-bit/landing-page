@@ -2299,28 +2299,32 @@ class Modal {
 // ── The browser tab's icon becomes a progress ring while a timer runs ────────
 
 class TabIcon {
-  link: HTMLLinkElement | null;
-  baseHref: string | null | undefined;
-  baseType: string | null | undefined;
+  // Every tab icon the page lists (ICO, PNG and SVG): each browser picks a different one,
+  // so the progress ring replaces them all and puts each back afterwards
+  links: { el: HTMLLinkElement; href: string | null; type: string | null }[];
   canvas: HTMLCanvasElement;
   key: string | null = null;
 
   constructor() {
-    this.link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-    this.baseHref = this.link?.getAttribute('href');
-    this.baseType = this.link?.getAttribute('type');
+    this.links = [...document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]')].map((el) => ({
+      el,
+      href: el.getAttribute('href'),
+      type: el.getAttribute('type'),
+    }));
     this.canvas = document.createElement('canvas');
     this.canvas.width = 64;
     this.canvas.height = 64;
   }
 
   render(timer: Timer): void {
-    if (!this.link) return;
+    if (!this.links.length) return;
     if (!timer.running) {
       if (this.key !== null) {
-        // As before, a missing attribute is put back as the text "null"
-        this.link.setAttribute('type', String(this.baseType));
-        this.link.setAttribute('href', String(this.baseHref));
+        for (const { el, href, type } of this.links) {
+          if (type === null) el.removeAttribute('type');
+          else el.setAttribute('type', type);
+          if (href !== null) el.setAttribute('href', href);
+        }
         this.key = null;
       }
       return;
@@ -2347,8 +2351,11 @@ class TabIcon {
     ctx.beginPath();
     ctx.arc(32, 32, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
     ctx.stroke();
-    this.link.setAttribute('type', 'image/png');
-    this.link.setAttribute('href', this.canvas.toDataURL('image/png'));
+    const ring = this.canvas.toDataURL('image/png');
+    for (const { el } of this.links) {
+      el.setAttribute('type', 'image/png');
+      el.setAttribute('href', ring);
+    }
   }
 }
 
