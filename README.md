@@ -25,6 +25,7 @@ Everything a visitor saves (tasks, shortcuts, settings, history) stays in their 
 - **Bing:** read from `bing.com/HPImageArchive.aspx` for the last 8 days (region set by `BING_MARKET`). Images are fetched by `OHR.` id at fixed sizes.
 - **Image proxy:** only `nasa.gov` hosts and `www.bing.com` are allowed. Redirects are followed one hop at a time (at most 3), each re-checked. Only JPEG, PNG, WebP, GIF and AVIF are passed on.
 - **Cache keys** hold only the source (and the upstream image), so extra query strings can't force fresh upstream fetches.
+- **Own domain only:** on `*.workers.dev` the Cache API stores nothing, so every request there would hit NASA or Bing afresh. The worker answers `404` on those hosts; static files are still served.
 - **Errors:** an unknown source or bad image request gets `400`, an upstream answer that isn't an image `404`, an unreachable upstream `502`. Methods other than `GET` and `HEAD` get `405`.
 
 ## Files
