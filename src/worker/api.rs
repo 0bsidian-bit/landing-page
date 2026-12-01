@@ -932,6 +932,32 @@ pub fn plan<R>(method: &str, url: &str) -> Result<Plan<R>, Thrown> {
     }
 }
 
+/// The Cache API stores nothing on `*.workers.dev`, so the edge cache can't throttle upstream
+/// fetches there: every request would fan out to NASA, Bing and the rest. The worker answers
+/// only on the site's own domain (and `wrangler dev`), and 404s on these hosts.
+pub fn uncached_host(host: Option<&str>) -> bool {
+    host.is_some_and(|h| {
+        let h = h.trim_end_matches('.').to_ascii_lowercase();
+        h == "workers.dev" || h.ends_with(".workers.dev")
+    })
+}
+
+#[cfg(test)]
+mod host_tests {
+    use super::uncached_host;
+
+    #[test]
+    fn workers_dev_hosts_are_refused() {
+        assert!(uncached_host(Some("landing-page.someone.workers.dev")));
+        assert!(uncached_host(Some("abc123-landing-page.someone.WORKERS.dev.")));
+        assert!(!uncached_host(Some("lokeshtewari.uk")));
+        assert!(!uncached_host(Some("www.lokeshtewari.uk")));
+        assert!(!uncached_host(Some("localhost")));
+        assert!(!uncached_host(Some("notworkers.dev.example.com")));
+        assert!(!uncached_host(None));
+    }
+}
+
 /// The edge-cache key for a planned request: its URL with only the parameters the answer
 /// depends on, so extra query strings can't force upstream fetches. `None` for answers that
 /// are not cached.

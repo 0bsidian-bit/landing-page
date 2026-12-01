@@ -73,7 +73,13 @@ async fn cached<F: Future<Output = Reply<Response>>>(key: String, ctx: &Context,
 
 #[event(fetch)]
 async fn fetch(request: Request, env: Env, ctx: Context) -> Result<Response> {
-    let url = request.url()?.to_string();
+    let parsed = request.url()?;
+    if api::uncached_host(parsed.host_str()) {
+        let headers = Headers::new();
+        headers.set("Cache-Control", "no-store")?;
+        return Ok(Response::error("Not found", 404)?.with_headers(headers));
+    }
+    let url = parsed.to_string();
     let method = request.method().to_string();
     let plan = api::plan(&method, &url).map_err(|e| worker::Error::RustError(e.0.into()))?;
     let key = api::cache_key(&url, &plan).unwrap_or_else(|| url.clone());
