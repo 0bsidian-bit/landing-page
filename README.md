@@ -19,36 +19,45 @@ Everything a visitor saves (tasks, shortcuts, settings, history) stays in their 
 | Route | Returns | Edge cache |
 |---|---|---|
 | `GET /api/wallpaper?source=apod\|bing` | Recent pictures: title, caption, credit, link, image URLs | 30 min |
-| `GET /api/wallpaper/image?…` | One image passed through from NASA or Bing | 7 days |
+| `GET /api/wallpaper/image?source=…` | One image passed through from NASA or Bing | 7 days |
 
-- **NASA:** read from `science.nasa.gov/wp-json/wp/v2/apod-basic`. Each candidate image is checked with `HEAD`, and the worker falls back to the day's `apod.nasa.gov` page. The checks stay under the 50-subrequest limit. Images are requested at 480, 2048 and 3840 px.
-- **Bing:** read from `bing.com/HPImageArchive.aspx` for the last 8 days. Images are fetched by `OHR.` id at fixed sizes.
-- **Image proxy:** only `nasa.gov` and `www.bing.com` hosts are allowed. Redirects are followed hop by hop, and each hop is re-checked. Only JPEG, PNG, WebP, GIF and AVIF are served. A bad request gets `400`, and an upstream answer that isn't an image gets `404`. Only `GET` and `HEAD` are accepted.
+- **NASA:** read from `science.nasa.gov/wp-json/wp/v2/apod-basic`. Each candidate image is checked with `HEAD`, falling back to the day's `apod.nasa.gov` page; the checks stay under Workers' 50-subrequest limit. Images are requested at 480, 2048 and 3840 px.
+- **Bing:** read from `bing.com/HPImageArchive.aspx` for the last 8 days (region set by `BING_MARKET`). Images are fetched by `OHR.` id at fixed sizes.
+- **Image proxy:** only `nasa.gov` hosts and `www.bing.com` are allowed. Redirects are followed one hop at a time (at most 3), each re-checked. Only JPEG, PNG, WebP, GIF and AVIF are passed on.
+- **Cache keys** hold only the source (and the upstream image), so extra query strings can't force fresh upstream fetches.
+- **Errors:** an unknown source or bad image request gets `400`, an upstream answer that isn't an image `404`, an unreachable upstream `502`. Methods other than `GET` and `HEAD` get `405`.
 
 ## Files
 
 | File | Purpose |
 |---|---|
+| **Site** | |
 | `index.html`, `about.html`, `about.css` | Pages |
 | `styles.css` | Styles; `data-tone="light"` flips the tokens for bright pictures |
-| `src/site/boot.ts` → `boot.js` | Re-applies the last picture's colours before first paint |
 | `src/site/app.ts` → `app.js` | Everything in the browser |
-| `src/worker/api.rs` | The picture API (Rust, compiled to WebAssembly) |
-| `src/worker/js.rs` | The JavaScript string and number rules the API keeps from its TypeScript original |
-| `src/worker/worker_entry.rs` | Workers runtime glue: fetch event, edge cache, upstream requests |
-| `scripts/build-worker.sh`, `rust-toolchain.toml` | Builds the worker; the pinned Rust version |
-| `tests/` | `cases.json`, recorded from the TypeScript worker (`tests/ref/`), replayed by `cargo test` |
+| `src/site/boot.ts` → `boot.js` | Re-applies the last picture's colours before first paint |
 | `src/sw/sw.ts` → `sw.js` | Offline app shell and notification clicks |
-| `scripts/build.mjs` | Compiles the three browser scripts with esbuild |
 | `_headers` | Security headers and the CSP (same-origin only) |
+| `favicon.svg`, `icons/`, `manifest.webmanifest`, `fonts/` | Icons, install manifest, self-hosted fonts |
 | `robots.txt`, `sitemap.xml`, `llms.txt` | Crawler files |
+| **Picture API (Rust)** | |
+| `src/worker/api.rs` | Routes, NASA and Bing lists, image proxy |
+| `src/worker/js.rs` | The JavaScript string, number and `JSON.stringify` rules the API keeps from its TypeScript original |
+| `src/worker/worker_entry.rs` | Workers runtime glue: fetch event, edge cache, upstream requests |
+| **Build and tests** | |
+| `wrangler.jsonc` | Worker config: build command, static assets, `BING_MARKET` |
+| `scripts/build.mjs` | Compiles the three browser scripts with esbuild |
+| `scripts/build-worker.sh`, `rust-toolchain.toml` | Builds the Rust worker; the pinned Rust version |
+| `src/*/tsconfig.json` | Strict type checking for the page and the service worker |
+| `tests/parity.rs`, `tests/cases.json` | Replays the TypeScript worker's recorded behaviour against the Rust one |
+| `tests/ref/` | That TypeScript worker and the recorder |
 
 ## Maintenance notes
 
 - After changing `styles.css`, `app.ts` or `boot.ts`: bump its `?v=` in `index.html` and in `sw.ts`, and bump `CACHE` in `sw.ts`.
 - After changing the shape of the picture list: bump `PICTURE_FEED_VERSION` in `app.ts`.
 - After changing the default shortcuts (`DEFAULT_SHORTCUTS` in `app.ts`): bump `DEFAULT_SHORTCUTS_VERSION` so existing browsers pick them up once.
-- `BING_MARKET` in `wrangler.jsonc` sets the Bing region (`en-US`, `en-GB`, …).
+- To change what the API does on purpose: make the change in `tests/ref/worker.ts`, re-record (`node tests/ref/build-ref.mjs && node tests/ref/record.mjs`), then change the Rust until `npm test` passes. The recording is the spec.
 
 ## Development
 
@@ -56,18 +65,16 @@ Needs Node and [Rust](https://rustup.rs) (the version in `rust-toolchain.toml` i
 
 ```bash
 npm install
-npx wrangler dev
+npx wrangler dev   # site and API at http://localhost:8787, with real pictures
+npm test           # the API against tests/cases.json
 ```
 
-The site runs at `http://localhost:8787` and fetches real pictures. Pushing to `main` deploys it through Cloudflare Workers Builds, which installs Rust for the build.
+Pushing to `main` deploys through Cloudflare Workers Builds, which installs Rust for the build.
 
-### TypeScript and the build
+Edit the files in `src/`, not `app.js`, `boot.js` or `sw.js`: those three are generated and not committed. Wrangler runs `npm run build` before every `wrangler dev` and deploy, and `wrangler dev` rebuilds when `src/` changes.
 
-Edit the files in `src/`, not `app.js`, `boot.js` or `sw.js`: those three are generated and not committed. `wrangler.jsonc` runs `npm run build` before every `wrangler dev` and `wrangler deploy` (and `wrangler dev` rebuilds when `src/` changes).
-
-- `npm run typecheck` checks the page (DOM) and the service worker (WebWorker) in strict mode, each with its own `tsconfig.json`.
-- `npm run build` type-checks, writes `app.js`, `boot.js` and `sw.js` to the root, then builds the Rust worker into `build/`. Any error stops the build, and so the deploy.
-- `npm test` (`cargo test`) replays `tests/cases.json`: every function result and whole request the TypeScript worker gave, byte for byte, lone surrogates included. To re-record after an intended change, edit `tests/ref/worker.ts`, then `node tests/ref/build-ref.mjs && node tests/ref/record.mjs`.
-- Files in `src/`, `scripts/` and the configs are kept out of the served files by `.assetsignore`.
+- `npm run build`: type-checks the page and service worker, writes `app.js`, `boot.js` and `sw.js`, then builds the Rust worker into `build/`. Any error stops the build, and so the deploy.
+- `npm test` (`cargo test`): replays 681 function results and 69 whole requests recorded from the TypeScript worker, byte for byte, including each request's cache key and split emoji.
+- `.assetsignore` keeps sources, configs, tests and build output (`src/`, `scripts/`, `tests/`, `build/`, `target/`, Cargo and npm files) out of the served files.
 
 MIT licence
