@@ -1,0 +1,8 @@
+{
+  // app.js and boot.js: classic scripts in the page
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+  },
+  "include": ["*.ts"]
+}

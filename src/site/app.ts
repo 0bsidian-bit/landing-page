@@ -4,6 +4,150 @@
  * into colour as time passes; finishing the session reveals all of it.
  */
 
+// ── Types ────────────────────────────────────────────────────────────────────
+
+type ModeId = 'pomodoro' | 'shortBreak' | 'longBreak';
+type SoundId = 'off' | 'rain' | 'waves' | 'fan' | 'brown' | 'pink';
+type SceneId = 'forest' | 'horizon' | 'obsidian' | 'glacier';
+type PictureSourceId = 'apod' | 'bing';
+type WallSourceId = PictureSourceId | 'scene';
+type EngineId = 'google' | 'duckduckgo' | 'bing' | 'pubmed' | 'wikipedia' | 'youtube';
+type View = 'search' | 'focus';
+type Tone = 'light' | 'dark';
+type Rgb = [number, number, number];
+type Hsl = [number, number, number];
+
+interface Settings {
+  focus: number;
+  shortBreak: number;
+  longBreak: number;
+  longEvery: number;
+  autoBreak: boolean;
+  autoFocus: boolean;
+  goal: number;
+  bell: boolean;
+  tick: boolean;
+  notify: boolean;
+}
+type SettingKey = keyof Settings;
+type NumberSettingKey = { [K in SettingKey]: Settings[K] extends number ? K : never }[SettingKey];
+
+interface SavedTimer {
+  mode?: unknown;
+  timeLeft?: unknown;
+  span?: unknown;
+  endsAt?: unknown;
+  running?: unknown;
+  cycles?: unknown;
+}
+
+interface Task {
+  id: number;
+  text: string;
+  est: number;
+  done: number;
+  finished: boolean;
+}
+
+interface HistoryEntry {
+  id: string;
+  type: 'focus' | 'break';
+  kind?: 'short' | 'long';
+  name: string;
+  minutes: number;
+  at: number;
+}
+
+interface RidgeScene {
+  label: string;
+  caption: string;
+  theme: string;
+  blackHole?: false;
+  sky: [string, string, string];
+  haze: string;
+  near: string;
+  stars: number;
+  rough: number;
+  trees?: boolean;
+  fog: number;
+  // x and y (fractions of the screen), radius (fraction of the shorter side), and "r, g, b"
+  light: [number, number, number, string];
+}
+interface BlackHoleScene {
+  label: string;
+  caption: string;
+  theme: string;
+  blackHole: true;
+}
+type Scene = RidgeScene | BlackHoleScene;
+
+/** One picture from /api/wallpaper (see Picture in worker.ts) */
+interface Picture {
+  id: string;
+  date?: string | null;
+  title?: string;
+  caption?: string;
+  credit?: string;
+  link?: string | null;
+  src: { thumb: string; sd: string; hd: string; portrait: string };
+}
+
+/** What a picture looks like, measured from its thumbnail */
+interface PictureStats {
+  lum: number;
+  avg: number[];
+  accent: number[] | null;
+}
+
+interface Look {
+  tone: Tone;
+  accent: string;
+  ink: string;
+  bg: string;
+}
+
+interface WallPrefs {
+  source: WallSourceId;
+  preferDark: boolean;
+  develop: boolean;
+  dim: number;
+  pick: { id: string; day: string } | null;
+  rev?: number;
+}
+
+interface Shortcut {
+  name: string;
+  url: string;
+}
+
+interface HomePrefs {
+  engine: EngineId;
+  links: Shortcut[];
+  clock24: boolean;
+  newTab: boolean;
+  showFocus: boolean;
+  countName: string;
+  countDate: string;
+  seeded?: number | boolean;
+}
+
+// Document Picture-in-Picture (Chromium only), not yet in TypeScript's DOM types
+interface DocumentPictureInPicture {
+  requestWindow(options?: { width?: number; height?: number }): Promise<Window>;
+}
+
+declare global {
+  interface Window {
+    app?: App;
+    webkitAudioContext?: typeof AudioContext;
+    documentPictureInPicture?: DocumentPictureInPicture;
+  }
+}
+
+// Elements the page is known to have; each lookup still allows for a missing one
+const byId = <T extends HTMLElement = HTMLElement>(id: string): T | null =>
+  document.getElementById(id) as T | null;
+
 const ICONS = {
   play: `<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5,2 21,12 5,22"/></svg>`,
   pause: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="6" height="20"/><rect x="14" y="2" width="6" height="20"/></svg>`,
@@ -12,7 +156,7 @@ const ICONS = {
 };
 
 // On time, observation and not knowing; a new one each time a session starts
-const QUOTES = [
+const QUOTES: readonly (readonly [string, string])[] = [
   ['The distinction between past, present and future is only a stubbornly persistent illusion.', 'Albert Einstein'],
   ['The beginning is the end, and the end is the beginning.', 'Dark'],
   ['What we know is a drop. What we don’t know is an ocean.', 'Dark, after Isaac Newton'],
@@ -48,7 +192,7 @@ const DARK_PHOTO_LUM = 0.09; // mean relative luminance below this counts as a d
 const LIGHT_UI_LUM = 0.28;   // above this, after dimming, the page switches to dark text
 const DEVELOP_FADE_MS = 2100; // matches the opacity transition on the sharp print
 
-const DEFAULT_SETTINGS = {
+const DEFAULT_SETTINGS: Readonly<Settings> = {
   focus: 25,
   shortBreak: 5,
   longBreak: 15,
@@ -61,51 +205,64 @@ const DEFAULT_SETTINGS = {
   notify: false
 };
 
-const MODES = {
+const MODES: Record<ModeId, { label: string; setting: NumberSettingKey }> = {
   pomodoro:   { label: 'focus',       setting: 'focus' },
   shortBreak: { label: 'short break', setting: 'shortBreak' },
   longBreak:  { label: 'long break',  setting: 'longBreak' }
 };
 
+// Whether a saved name is one of the keys of a lookup table such as MODES (own keys only)
+const isKey = <T extends object>(table: T, key: unknown): key is keyof T =>
+  typeof key === 'string' && Object.hasOwn(table, key);
+
+// The fields of a saved object, each still to be checked; anything else reads as no fields
+const fieldsOf = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' ? value as Record<string, unknown> : {};
+
 const Store = {
-  get(key, fallback) {
+  // What localStorage holds was saved by this or an earlier version of the site, or edited
+  // by hand, so the caller checks its shape
+  get(key: string, fallback: unknown): unknown {
     try {
-      const value = JSON.parse(localStorage.getItem(key));
+      const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
       return value ?? fallback;
     } catch {
       return fallback;
     }
   },
-  set(key, value) {
+  set(key: string, value: unknown): void {
     try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
   },
-  remove(key) {
+  remove(key: string): void {
     try { localStorage.removeItem(key); } catch {}
   }
 };
 
 // Saved settings, with anything missing or broken replaced by its default
-function loadSettings() {
+function loadSettings(): Settings {
   const saved = Store.get(SETTINGS_KEY, {});
-  const settings = { ...DEFAULT_SETTINGS };
+  const settings: Settings = { ...DEFAULT_SETTINGS };
   if (!saved || typeof saved !== 'object') return settings;
-  for (const [key, fallback] of Object.entries(DEFAULT_SETTINGS)) {
-    const value = saved[key];
-    if (typeof fallback === 'boolean') { if (typeof value === 'boolean') settings[key] = value; }
-    else if (Number.isFinite(value) && value > 0) settings[key] = value;
+  const fields = fieldsOf(saved);
+  const values: Record<SettingKey, number | boolean> = settings;
+  for (const key of Object.keys(DEFAULT_SETTINGS) as SettingKey[]) {
+    const value = fields[key];
+    if (typeof DEFAULT_SETTINGS[key] === 'boolean') { if (typeof value === 'boolean') values[key] = value; }
+    else if (typeof value === 'number' && Number.isFinite(value) && value > 0) values[key] = value;
   }
   return settings;
 }
 
-function siteConfirm(message, { yes = 'yes' } = {}) {
+function siteConfirm(message: string, { yes = 'yes' }: { yes?: string } = {}): Promise<boolean> {
   return new Promise(resolve => {
-    const overlay = document.getElementById('confirmOverlay');
-    const msg = document.getElementById('confirmMsg');
-    const yesBtn = document.getElementById('confirmYes');
-    const cancelBtn = document.getElementById('confirmCancel');
-    if (!overlay || !msg) { resolve(confirm(message)); return; }
+    const overlay = byId('confirmOverlay');
+    const msg = byId('confirmMsg');
+    const yesBtn = byId<HTMLButtonElement>('confirmYes');
+    const cancelBtn = byId<HTMLButtonElement>('confirmCancel');
+    // The page always has both buttons with the overlay
+    if (!overlay || !msg || !yesBtn || !cancelBtn) { resolve(confirm(message)); return; }
 
-    const returnFocus = document.activeElement;
+    const returnFocus = document.activeElement as HTMLElement | null;
     msg.textContent = message;
     yesBtn.textContent = yes;
     overlay.inert = false;
@@ -113,7 +270,7 @@ function siteConfirm(message, { yes = 'yes' } = {}) {
     overlay.setAttribute('aria-hidden', 'false');
     setTimeout(() => yesBtn.focus(), 50);
 
-    const cleanup = (result) => {
+    const cleanup = (result: boolean): void => {
       overlay.classList.remove('open');
       overlay.setAttribute('aria-hidden', 'true');
       overlay.inert = true;
@@ -126,7 +283,7 @@ function siteConfirm(message, { yes = 'yes' } = {}) {
 
     const onYes = () => cleanup(true);
     const onCancel = () => cleanup(false);
-    const onKey = (e) => {
+    const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') { e.stopPropagation(); cleanup(false); }
       // Enter confirms, unless the cancel button has the focus
       if (e.key === 'Enter') { e.preventDefault(); cleanup(document.activeElement !== cancelBtn); }
@@ -140,10 +297,10 @@ function siteConfirm(message, { yes = 'yes' } = {}) {
 
 class DOMUtils {
   // Renders "25:00" with the colon in its own span
-  static setDigits(el, text) {
+  static setDigits(el: HTMLElement | null, text: string): void {
     if (!el) return;
     const doc = el.ownerDocument;
-    const nodes = [];
+    const nodes: Node[] = [];
     text.split(':').forEach((part, i) => {
       if (i) {
         const colon = doc.createElement('span');
@@ -157,14 +314,14 @@ class DOMUtils {
     el.classList.toggle('is-long', text.length > 5);
   }
 
-  static fmtMinutes(mins) {
+  static fmtMinutes(mins: number): string {
     if (mins < 60) return `${mins}m`;
     const h = Math.floor(mins / 60);
     const m = mins % 60;
     return m ? `${h}h ${m}m` : `${h}h`;
   }
 
-  static fmtClockTime(ts) {
+  static fmtClockTime(ts: number): string {
     return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   }
 }
@@ -172,7 +329,7 @@ class DOMUtils {
 class Quotes {
   static index = Math.floor(Math.random() * QUOTES.length);
 
-  static show() {
+  static show(): void {
     const [text, by] = QUOTES[this.index];
     const textEl = document.getElementById('quoteText');
     const byEl = document.getElementById('quoteBy');
@@ -180,7 +337,7 @@ class Quotes {
     if (byEl) byEl.textContent = by;
   }
 
-  static next() {
+  static next(): void {
     this.index = (this.index + 1) % QUOTES.length;
     this.show();
   }
@@ -190,7 +347,7 @@ class Quotes {
 
 // One AudioContext for the bell and the focus sounds. Browsers only let it start
 // after the visitor has interacted with the page.
-const AudioHub = {
+const AudioHub: { ctx: AudioContext | null; get(): AudioContext | null } = {
   ctx: null,
   get() {
     if (!this.ctx) {
@@ -205,7 +362,7 @@ const AudioHub = {
 
 const Chime = {
   // A soft three-note arpeggio
-  bell() {
+  bell(): void {
     const ctx = AudioHub.ctx;
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -223,7 +380,7 @@ const Chime = {
     });
   },
 
-  tick() {
+  tick(): void {
     const ctx = AudioHub.ctx;
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -240,7 +397,7 @@ const Chime = {
   }
 };
 
-const SOUNDS = {
+const SOUNDS: Record<SoundId, { label: string; note: string }> = {
   off:   { label: 'Silence',     note: 'nothing but the bell' },
   rain:  { label: 'Rain',        note: 'steady, soft' },
   waves: { label: 'Waves',       note: 'a slow swell' },
@@ -251,23 +408,33 @@ const SOUNDS = {
 
 // Focus sounds, synthesised from noise so there is nothing to download
 class Ambience {
-  constructor(app) {
+  app: App;
+  type: SoundId;
+  volume: number;
+  focusOnly: boolean;
+  buffers: Partial<Record<'pink' | 'brown', AudioBuffer>> = {};
+  graph: { out: GainNode; nodes: AudioScheduledSourceNode[] } | null = null;
+  previewTimer: number | undefined = undefined;
+  list: HTMLElement | null;
+  volumeEl: HTMLInputElement | null;
+  volumeVal: HTMLElement | null;
+  focusOnlyEl: HTMLInputElement | null;
+  navBtn: HTMLElement | null;
+
+  constructor(app: App) {
     this.app = app;
-    const saved = Store.get(SOUND_KEY, {});
-    this.type = SOUNDS[saved.type] ? saved.type : 'off';
-    this.volume = Number.isFinite(saved.volume) ? saved.volume : 50;
+    const saved = fieldsOf(Store.get(SOUND_KEY, {}));
+    this.type = isKey(SOUNDS, saved.type) ? saved.type : 'off';
+    this.volume = typeof saved.volume === 'number' && Number.isFinite(saved.volume) ? saved.volume : 50;
     this.focusOnly = !!saved.focusOnly;
-    this.buffers = {};
-    this.graph = null;
-    this.previewTimer = null;
 
-    this.list = document.getElementById('soundList');
-    this.volumeEl = document.getElementById('soundVolume');
-    this.volumeVal = document.getElementById('soundVolumeVal');
-    this.focusOnlyEl = document.getElementById('soundFocusOnly');
-    this.navBtn = document.getElementById('soundsBtn');
+    this.list = byId('soundList');
+    this.volumeEl = byId<HTMLInputElement>('soundVolume');
+    this.volumeVal = byId('soundVolumeVal');
+    this.focusOnlyEl = byId<HTMLInputElement>('soundFocusOnly');
+    this.navBtn = byId('soundsBtn');
 
-    Object.entries(SOUNDS).forEach(([id, sound]) => {
+    (Object.entries(SOUNDS) as [SoundId, typeof SOUNDS[SoundId]][]).forEach(([id, sound]) => {
       const li = document.createElement('li');
       const btn = document.createElement('button');
       btn.className = 'sound-option';
@@ -284,20 +451,21 @@ class Ambience {
       this.list?.appendChild(li);
     });
 
-    this.volumeEl?.addEventListener('input', () => this.setVolume(parseInt(this.volumeEl.value, 10)));
-    this.focusOnlyEl?.addEventListener('change', () => {
-      this.focusOnly = this.focusOnlyEl.checked;
+    const volumeEl = this.volumeEl, focusOnlyEl = this.focusOnlyEl;
+    volumeEl?.addEventListener('input', () => this.setVolume(parseInt(volumeEl.value, 10)));
+    focusOnlyEl?.addEventListener('change', () => {
+      this.focusOnly = focusOnlyEl.checked;
       this.save();
       this.sync();
     });
     this.syncUI();
   }
 
-  save() {
+  save(): void {
     Store.set(SOUND_KEY, { type: this.type, volume: this.volume, focusOnly: this.focusOnly });
   }
 
-  select(type) {
+  select(type: SoundId): void {
     this.type = type;
     this.save();
     clearTimeout(this.previewTimer);
@@ -311,31 +479,32 @@ class Ambience {
     this.syncUI();
   }
 
-  shouldPlay() {
-    return this.type !== 'off' && (!this.focusOnly || this.app.timer?.isFocusRunning());
+  shouldPlay(): boolean {
+    return this.type !== 'off' && (!this.focusOnly || !!this.app.timer?.isFocusRunning());
   }
 
   // Follow the timer: called whenever it starts, pauses or changes phase
-  sync() {
+  sync(): void {
     const want = this.shouldPlay();
     if (want && !this.graph && AudioHub.ctx) this.play();
     else if (!want && this.graph) this.stop();
   }
 
-  level() {
+  level(): number {
     return Math.pow(this.volume / 100, 2) * 0.9;
   }
 
-  setVolume(v) {
+  setVolume(v: number): void {
     this.volume = v;
     this.save();
-    if (this.graph) this.graph.out.gain.setTargetAtTime(this.level(), AudioHub.ctx.currentTime, 0.1);
+    // A graph only exists once the audio context does
+    if (this.graph && AudioHub.ctx) this.graph.out.gain.setTargetAtTime(this.level(), AudioHub.ctx.currentTime, 0.1);
     this.syncUI();
   }
 
-  buffer(color) {
-    if (this.buffers[color]) return this.buffers[color];
-    const ctx = AudioHub.ctx;
+  buffer(ctx: AudioContext, color: 'pink' | 'brown'): AudioBuffer {
+    const cached = this.buffers[color];
+    if (cached) return cached;
     const length = ctx.sampleRate * 6;
     const buf = ctx.createBuffer(2, length, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
@@ -366,30 +535,30 @@ class Ambience {
     return buf;
   }
 
-  play() {
+  play(): void {
     const ctx = AudioHub.get();
     if (!ctx) return;
     this.stop(true);
     const out = ctx.createGain();
     out.gain.value = 0;
     out.connect(ctx.destination);
-    const nodes = [];
-    const source = (color) => {
+    const nodes: AudioScheduledSourceNode[] = [];
+    const source = (color: 'pink' | 'brown'): AudioBufferSourceNode => {
       const src = ctx.createBufferSource();
-      src.buffer = this.buffer(color);
+      src.buffer = this.buffer(ctx, color);
       src.loop = true;
       src.start();
       nodes.push(src);
       return src;
     };
-    const filter = (type, freq, q) => {
+    const filter = (type: BiquadFilterType, freq: number, q?: number): BiquadFilterNode => {
       const f = ctx.createBiquadFilter();
       f.type = type;
       f.frequency.value = freq;
       if (q) f.Q.value = q;
       return f;
     };
-    const gain = (v) => {
+    const gain = (v: number): GainNode => {
       const g = ctx.createGain();
       g.gain.value = v;
       return g;
@@ -430,11 +599,11 @@ class Ambience {
     this.syncUI();
   }
 
-  stop(immediate = false) {
+  stop(immediate = false): void {
     if (!this.graph) return;
     const { out, nodes } = this.graph;
     this.graph = null;
-    const t = AudioHub.ctx.currentTime;
+    const t = out.context.currentTime; // the one AudioHub context
     out.gain.cancelScheduledValues(t);
     out.gain.setTargetAtTime(0, t, immediate ? 0.03 : 0.3);
     setTimeout(() => {
@@ -444,12 +613,12 @@ class Ambience {
     this.syncUI();
   }
 
-  syncUI() {
-    this.list?.querySelectorAll('.sound-option').forEach(btn => {
+  syncUI(): void {
+    this.list?.querySelectorAll<HTMLElement>('.sound-option').forEach(btn => {
       btn.setAttribute('aria-pressed', String(btn.dataset.sound === this.type));
     });
-    if (this.volumeEl) this.volumeEl.value = this.volume;
-    if (this.volumeVal) this.volumeVal.textContent = this.volume;
+    if (this.volumeEl) this.volumeEl.value = String(this.volume);
+    if (this.volumeVal) this.volumeVal.textContent = String(this.volume);
     if (this.focusOnlyEl) this.focusOnlyEl.checked = this.focusOnly;
     if (this.navBtn) this.navBtn.textContent = this.graph ? `sounds · ${SOUNDS[this.type].label.toLowerCase()}` : 'sounds';
   }
@@ -458,38 +627,64 @@ class Ambience {
 // ── Timer ────────────────────────────────────────────────────────────────────
 
 class Timer {
-  constructor(app) {
+  app: App;
+  settings: Settings;
+  mode: ModeId;
+  cycles: number; // focus sessions since the last long break
+  running = false;
+  endsAt: number | null = null;
+  intervalId: number | undefined = undefined;
+  timeLeft: number;
+  span: number; // length of the phase on the clock; a changed setting applies from the next one
+  baseTitle: string;
+  lastDevelop: number | null = null;
+  developTimer: number | undefined = undefined;
+  el: {
+    root: HTMLElement;
+    app: HTMLElement | null;
+    timer: HTMLElement | null;
+    modes: NodeListOf<HTMLElement>;
+    digits: HTMLElement | null;
+    phaseName: HTMLElement | null;
+    cycleText: HTMLElement | null;
+    phaseTask: HTMLElement | null;
+    startBtn: HTMLElement | null;
+    startIcon: HTMLElement | null;
+    startLabel: HTMLElement | null;
+    resetBtn: HTMLElement | null;
+    skipBtn: HTMLElement | null;
+    progress: HTMLElement | null;
+    viewTimer: HTMLElement | null;
+    notifyHint: HTMLElement | null;
+  };
+
+  constructor(app: App) {
     this.app = app;
     this.settings = loadSettings();
-    const saved = Store.get(TIMER_KEY, {});
-    this.mode = MODES[saved.mode] ? saved.mode : 'pomodoro';
-    this.cycles = Number.isInteger(saved.cycles) ? saved.cycles : 0; // focus sessions since the last long break
-    this.running = false;
-    this.endsAt = null;
-    this.intervalId = null;
+    const saved: SavedTimer = fieldsOf(Store.get(TIMER_KEY, {}));
+    this.mode = isKey(MODES, saved.mode) ? saved.mode : 'pomodoro';
+    this.cycles = Number.isInteger(saved.cycles) ? saved.cycles as number : 0;
     this.timeLeft = this.length(this.mode);
-    this.span = this.timeLeft; // length of the phase on the clock; a changed setting applies from the next one
+    this.span = this.timeLeft;
     this.baseTitle = document.title;
-    this.lastDevelop = null;
-    this.developTimer = null;
 
     this.el = {
       root: document.documentElement,
-      app: document.getElementById('app'),
-      timer: document.querySelector('.timer'),
-      modes: document.querySelectorAll('.mode'),
-      digits: document.getElementById('timerDigits'),
-      phaseName: document.getElementById('phaseName'),
-      cycleText: document.getElementById('cycleText'),
-      phaseTask: document.getElementById('phaseTask'),
-      startBtn: document.getElementById('startBtn'),
-      startIcon: document.getElementById('startIcon'),
-      startLabel: document.getElementById('startLabel'),
-      resetBtn: document.getElementById('resetBtn'),
-      skipBtn: document.getElementById('skipBtn'),
-      progress: document.getElementById('progressFill'),
-      viewTimer: document.getElementById('viewTimer'),
-      notifyHint: document.getElementById('notifyHint')
+      app: byId('app'),
+      timer: document.querySelector<HTMLElement>('.timer'),
+      modes: document.querySelectorAll<HTMLElement>('.mode'),
+      digits: byId('timerDigits'),
+      phaseName: byId('phaseName'),
+      cycleText: byId('cycleText'),
+      phaseTask: byId('phaseTask'),
+      startBtn: byId('startBtn'),
+      startIcon: byId('startIcon'),
+      startLabel: byId('startLabel'),
+      resetBtn: byId('resetBtn'),
+      skipBtn: byId('skipBtn'),
+      progress: byId('progressFill'),
+      viewTimer: byId('viewTimer'),
+      notifyHint: byId('notifyHint')
     };
 
     this.bindControls();
@@ -498,19 +693,19 @@ class Timer {
     this.render();
   }
 
-  length(mode) {
+  length(mode: ModeId): number {
     return this.settings[MODES[mode].setting] * 60;
   }
 
-  get started() {
+  get started(): boolean {
     return this.running || this.timeLeft < this.span;
   }
 
-  isFocusRunning() {
+  isFocusRunning(): boolean {
     return this.running && this.mode === 'pomodoro';
   }
 
-  save() {
+  save(): void {
     Store.set(TIMER_KEY, {
       mode: this.mode,
       timeLeft: this.timeLeft,
@@ -521,8 +716,8 @@ class Timer {
     });
   }
 
-  restore(saved) {
-    const span = Number.isFinite(saved.span) && saved.span > 0 ? saved.span : this.length(this.mode);
+  restore(saved: SavedTimer): void {
+    const span = typeof saved.span === 'number' && Number.isFinite(saved.span) && saved.span > 0 ? saved.span : this.length(this.mode);
     if (saved.running && typeof saved.endsAt === 'number') {
       const left = Math.ceil((saved.endsAt - Date.now()) / 1000);
       this.span = Math.max(span, left);
@@ -536,14 +731,14 @@ class Timer {
         this.timeLeft = 0;
         this.complete({ restored: true, at: saved.endsAt });
       }
-    } else if (Number.isFinite(saved.timeLeft) && saved.timeLeft > 0 && saved.timeLeft < span) {
+    } else if (typeof saved.timeLeft === 'number' && Number.isFinite(saved.timeLeft) && saved.timeLeft > 0 && saved.timeLeft < span) {
       // Paused part-way through
       this.timeLeft = saved.timeLeft;
       this.span = span;
     }
   }
 
-  bindControls() {
+  bindControls(): void {
     this.el.startBtn?.addEventListener('click', () => this.toggle());
     this.el.skipBtn?.addEventListener('click', () => this.skip());
     this.el.resetBtn?.addEventListener('click', () => this.confirmReset());
@@ -551,23 +746,25 @@ class Timer {
     this.el.modes.forEach(btn => {
       btn.addEventListener('click', async () => {
         const mode = btn.dataset.mode;
-        if (mode === this.mode) return;
+        // Every mode button names a mode; setMode ignores anything else, as before
+        if (mode === this.mode || !isKey(MODES, mode)) return;
         if (this.running && !(await siteConfirm(`Switch to ${MODES[mode].label}? This stops the current timer.`))) return;
         this.setMode(mode);
       });
     });
   }
 
-  bindSettings() {
-    document.querySelectorAll('[data-setting]').forEach(input => {
+  bindSettings(): void {
+    document.querySelectorAll<HTMLInputElement>('[data-setting]').forEach(input => {
       const key = input.dataset.setting;
+      if (!isKey(DEFAULT_SETTINGS, key)) return;
       const isCheckbox = input.type === 'checkbox';
       input.addEventListener(isCheckbox ? 'change' : 'input', () => {
         this.set(key, isCheckbox ? input.checked : parseInt(input.value, 10));
       });
     });
 
-    const notifyEl = document.getElementById('setNotify');
+    const notifyEl = byId<HTMLInputElement>('setNotify');
     notifyEl?.addEventListener('change', async () => {
       if (notifyEl.checked) {
         if (!('Notification' in window)) {
@@ -589,25 +786,26 @@ class Timer {
     this.syncSettingsUI();
   }
 
-  setNotifyHint(text) {
+  setNotifyHint(text: string): void {
     if (this.el.notifyHint) this.el.notifyHint.textContent = text;
   }
 
-  syncSettingsUI() {
-    document.querySelectorAll('[data-setting]').forEach(input => {
-      const value = this.settings[input.dataset.setting];
+  syncSettingsUI(): void {
+    document.querySelectorAll<HTMLInputElement>('[data-setting]').forEach(input => {
+      const key = input.dataset.setting;
+      const value = isKey(this.settings, key) ? this.settings[key] : undefined;
       if (input.type === 'checkbox') input.checked = !!value;
-      else input.value = value;
+      else input.value = String(value);
     });
-    document.querySelectorAll('[data-value]').forEach(el => {
+    document.querySelectorAll<HTMLElement>('[data-value]').forEach(el => {
       const key = el.dataset.value;
-      el.textContent = key === 'goal' ? DOMUtils.fmtMinutes(this.settings.goal) : this.settings[key];
+      el.textContent = key === 'goal' ? DOMUtils.fmtMinutes(this.settings.goal) : String(isKey(this.settings, key) ? this.settings[key] : undefined);
     });
-    const notifyEl = document.getElementById('setNotify');
+    const notifyEl = byId<HTMLInputElement>('setNotify');
     if (notifyEl) notifyEl.checked = this.settings.notify && 'Notification' in window && Notification.permission === 'granted';
   }
 
-  set(key, value) {
+  set<K extends SettingKey>(key: K, value: Settings[K]): void {
     this.settings[key] = value;
     Store.set(SETTINGS_KEY, this.settings);
     if (MODES[this.mode].setting === key && !this.started) this.timeLeft = this.span = this.length(this.mode);
@@ -617,11 +815,11 @@ class Timer {
     this.app.tasks?.renderSummary();
   }
 
-  toggle() {
+  toggle(): void {
     this.running ? this.pause() : this.start();
   }
 
-  start({ auto = false } = {}) {
+  start({ auto = false }: { auto?: boolean } = {}): void {
     if (this.running) return;
     if (!auto) AudioHub.get();
     if (this.timeLeft <= 0) this.timeLeft = this.span = this.length(this.mode);
@@ -634,9 +832,9 @@ class Timer {
     this.render();
   }
 
-  pause() {
+  pause(): void {
     if (!this.running) return;
-    this.timeLeft = Math.max(0, Math.ceil((this.endsAt - Date.now()) / 1000));
+    this.timeLeft = Math.max(0, Math.ceil(((this.endsAt ?? 0) - Date.now()) / 1000));
     this.running = false;
     this.endsAt = null;
     clearInterval(this.intervalId);
@@ -644,13 +842,13 @@ class Timer {
     this.render();
   }
 
-  async confirmReset() {
+  async confirmReset(): Promise<void> {
     if (!this.started) return;
     if (this.mode === 'pomodoro' && !(await siteConfirm('Reset this focus session? It won\'t be logged.'))) return;
     this.reset();
   }
 
-  reset() {
+  reset(): void {
     this.running = false;
     this.endsAt = null;
     clearInterval(this.intervalId);
@@ -659,7 +857,7 @@ class Timer {
     this.render();
   }
 
-  setMode(mode, { autoStart = false } = {}) {
+  setMode(mode: ModeId, { autoStart = false }: { autoStart?: boolean } = {}): void {
     if (!MODES[mode]) return;
     if (this.mode === 'longBreak' && mode === 'pomodoro') this.cycles = 0;
     clearInterval(this.intervalId);
@@ -673,17 +871,19 @@ class Timer {
   }
 
   // Move on without logging the current phase
-  skip() {
+  skip(): void {
     const wasRunning = this.running;
     this.setMode(this.mode === 'pomodoro' ? 'shortBreak' : 'pomodoro', { autoStart: wasRunning });
   }
 
-  tick() {
-    this.timeLeft = Math.max(0, Math.ceil((this.endsAt - Date.now()) / 1000));
+  tick(): void {
+    // Only called while running, when endsAt is set
+    const endsAt = this.endsAt ?? 0;
+    this.timeLeft = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
     if (this.mode === 'pomodoro' && this.settings.tick && !document.hidden) Chime.tick();
     if (this.timeLeft <= 0) {
       // A sleeping laptop wakes up late: log the session when it really ended
-      this.complete({ at: Math.min(Date.now(), this.endsAt) });
+      this.complete({ at: Math.min(Date.now(), endsAt) });
       return;
     }
     this.renderTime();
@@ -691,7 +891,7 @@ class Timer {
   }
 
   // restored: the phase ended while the page was closed, so no bell, notification or auto-start
-  complete({ restored = false, at = Date.now() } = {}) {
+  complete({ restored = false, at = Date.now() }: { restored?: boolean; at?: number } = {}): void {
     clearInterval(this.intervalId);
     this.running = false;
     this.endsAt = null;
@@ -726,23 +926,23 @@ class Timer {
     }
   }
 
-  clockText() {
+  clockText(): string {
     const mins = Math.floor(this.timeLeft / 60);
     const secs = this.timeLeft % 60;
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
 
-  startLabel() {
+  startLabel(): string {
     if (this.running) return 'pause';
     return this.timeLeft < this.span ? 'resume' : 'start';
   }
 
-  phaseLabel() {
+  phaseLabel(): string {
     if (this.mode !== 'pomodoro') return MODES[this.mode].label;
     return this.app.tasks?.activeText() || 'focus';
   }
 
-  cycleLabel() {
+  cycleLabel(): string {
     const every = this.settings.longEvery;
     if (this.mode === 'pomodoro') return `session ${Math.min(this.cycles + 1, every)} of ${every}`;
     if (this.mode === 'longBreak') return `${every} of ${every} done`;
@@ -750,7 +950,7 @@ class Timer {
   }
 
   // The picture resolves from grey to colour over a focus session, in 1% steps
-  updateDevelop() {
+  updateDevelop(): void {
     const root = this.el.root;
     const enabled = this.app.wallpaper?.prefs.develop !== false;
     const inSession = this.mode === 'pomodoro' && this.started;
@@ -773,7 +973,7 @@ class Timer {
     }
   }
 
-  renderTime() {
+  renderTime(): void {
     const text = this.clockText();
     DOMUtils.setDigits(this.el.digits, text);
     const elapsed = Math.max(0, 1 - this.timeLeft / this.span);
@@ -788,7 +988,7 @@ class Timer {
     this.app.popout?.render();
   }
 
-  render() {
+  render(): void {
     const rest = this.mode !== 'pomodoro';
     this.el.root.dataset.phase = rest ? 'rest' : 'focus';
     this.el.timer?.classList.toggle('is-rest', rest);
@@ -808,7 +1008,7 @@ class Timer {
     const label = this.startLabel();
     if (this.el.startIcon) this.el.startIcon.innerHTML = this.running ? ICONS.pause : ICONS.play;
     if (this.el.startLabel) this.el.startLabel.textContent = label;
-    if (this.el.startBtn) this.el.startBtn.title = `${label[0].toUpperCase()}${label.slice(1)} (Space)`;
+    if (this.el.startBtn) this.el.startBtn.title = `${label.charAt(0).toUpperCase()}${label.slice(1)} (Space)`;
 
     this.renderTime();
     this.app.onTimerChange?.();
@@ -818,26 +1018,41 @@ class Timer {
 // ── Tasks ────────────────────────────────────────────────────────────────────
 
 class Tasks {
-  constructor(app) {
+  app: App;
+  items: Task[];
+  activeId: number | null;
+  est = 1;
+  form: HTMLFormElement | null;
+  input: HTMLInputElement | null;
+  estVal: HTMLElement | null;
+  list: HTMLElement | null;
+  summary: HTMLElement | null;
+  clearBtn: HTMLElement | null;
+
+  constructor(app: App) {
     this.app = app;
-    const saved = Store.get(TASKS_KEY, {});
-    this.items = Array.isArray(saved.items) ? saved.items.filter(t => t && typeof t.text === 'string') : [];
-    this.activeId = saved.activeId ?? null;
-    this.est = 1;
+    const saved = fieldsOf(Store.get(TASKS_KEY, {}));
+    this.items = Array.isArray(saved.items)
+      ? saved.items.filter((t): t is Task => !!t && typeof t.text === 'string')
+      : [];
+    // Ids are numbers; anything else could never match a task
+    this.activeId = typeof saved.activeId === 'number' ? saved.activeId : null;
 
-    this.form = document.getElementById('taskForm');
-    this.input = document.getElementById('taskInput');
-    this.estVal = document.getElementById('taskEst');
-    this.list = document.getElementById('taskList');
-    this.summary = document.getElementById('taskSummary');
-    this.clearBtn = document.getElementById('clearFinishedBtn');
+    this.form = byId<HTMLFormElement>('taskForm');
+    this.input = byId<HTMLInputElement>('taskInput');
+    this.estVal = byId('taskEst');
+    this.list = byId('taskList');
+    this.summary = byId('taskSummary');
+    this.clearBtn = byId('clearFinishedBtn');
 
+    const input = this.input;
     this.form?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const text = this.input.value.trim();
+      if (!input) return; // the form always has its input
+      const text = input.value.trim();
       if (!text) return;
       this.add(text, this.est);
-      this.input.value = '';
+      input.value = '';
       this.est = 1;
       this.renderEst();
     });
@@ -849,42 +1064,42 @@ class Tasks {
     this.render();
   }
 
-  save() {
+  save(): void {
     Store.set(TASKS_KEY, { items: this.items, activeId: this.activeId });
   }
 
-  changed() {
+  changed(): void {
     this.save();
     this.render();
     this.app.timer?.render();
   }
 
-  renderEst() {
-    if (this.estVal) this.estVal.textContent = this.est;
+  renderEst(): void {
+    if (this.estVal) this.estVal.textContent = String(this.est);
   }
 
-  add(text, est) {
-    const task = { id: Date.now(), text, est, done: 0, finished: false };
+  add(text: string, est: number): void {
+    const task: Task = { id: Date.now(), text, est, done: 0, finished: false };
     this.items.push(task);
     if (!this.active()) this.activeId = task.id;
     this.changed();
   }
 
-  find(id) {
+  find(id: number | null): Task | undefined {
     return this.items.find(t => t.id === id);
   }
 
-  active() {
+  active(): Task | null {
     const task = this.find(this.activeId);
     return task && !task.finished ? task : null;
   }
 
-  activeText() {
+  activeText(): string | null {
     return this.active()?.text || null;
   }
 
   // A focus session finished: count it towards the active task
-  creditActive() {
+  creditActive(): string | null {
     const task = this.active();
     if (!task) return null;
     task.done++;
@@ -892,14 +1107,14 @@ class Tasks {
     return task.text;
   }
 
-  setActive(id) {
+  setActive(id: number): void {
     const task = this.find(id);
     if (!task || task.finished) return;
     this.activeId = id;
     this.changed();
   }
 
-  toggleFinished(id) {
+  toggleFinished(id: number): void {
     const task = this.find(id);
     if (!task) return;
     task.finished = !task.finished;
@@ -911,25 +1126,25 @@ class Tasks {
     this.changed();
   }
 
-  adjust(id, delta) {
+  adjust(id: number, delta: number): void {
     const task = this.find(id);
     if (!task) return;
     task.est = Math.min(20, Math.max(1, task.est + delta));
     this.changed();
   }
 
-  remove(id) {
+  remove(id: number): void {
     this.items = this.items.filter(t => t.id !== id);
     if (this.activeId === id) this.activeId = this.items.find(t => !t.finished)?.id ?? null;
     this.changed();
   }
 
-  clearFinished() {
+  clearFinished(): void {
     this.items = this.items.filter(t => !t.finished);
     this.changed();
   }
 
-  render() {
+  render(): void {
     if (!this.list) return;
     const activeId = this.active()?.id;
     this.list.replaceChildren(...this.items.map(task => {
@@ -981,7 +1196,7 @@ class Tasks {
   }
 
   // Pomodoros left and a rough finish time, counting the breaks in between
-  renderSummary() {
+  renderSummary(): void {
     if (!this.summary) return;
     const open = this.items.filter(t => !t.finished);
     const left = open.reduce((n, t) => n + Math.max(0, t.est - t.done), 0);
@@ -1008,27 +1223,29 @@ class Tasks {
 
 // ── History and stats ────────────────────────────────────────────────────────
 
+// Named after the stats it keeps; this module's own class, not the browser's History
 class History {
   static MAX = 300;
 
-  static load() {
+  // Entries were saved by this site; their fields are trusted as before
+  static load(): HistoryEntry[] {
     const log = Store.get(HISTORY_KEY, []);
     return Array.isArray(log) ? log : [];
   }
 
-  static save(log) {
+  static save(log: HistoryEntry[]): void {
     Store.set(HISTORY_KEY, log);
   }
 
-  static isToday(ts) {
+  static isToday(ts: number): boolean {
     return new Date(ts).toDateString() === new Date().toDateString();
   }
 
-  static focusMinutesToday(log) {
+  static focusMinutesToday(log: HistoryEntry[]): number {
     return log.filter(e => e.type === 'focus' && this.isToday(e.at)).reduce((n, e) => n + e.minutes, 0);
   }
 
-  static add(entry) {
+  static add(entry: Omit<HistoryEntry, 'id'>): void {
     const log = this.load();
     const before = this.focusMinutesToday(log);
     log.unshift({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, ...entry });
@@ -1042,17 +1259,17 @@ class History {
     this.render();
   }
 
-  static remove(id) {
+  static remove(id: string): void {
     this.save(this.load().filter(e => e.id !== id));
     this.render();
   }
 
-  static clear() {
+  static clear(): void {
     this.save([]);
     this.render();
   }
 
-  static fmtWhen(ts) {
+  static fmtWhen(ts: number): string {
     const d = new Date(ts);
     const now = new Date();
     const yesterday = new Date(now);
@@ -1064,7 +1281,7 @@ class History {
   }
 
   // Consecutive days with a focus session, counting back from today (or yesterday)
-  static streak(log) {
+  static streak(log: HistoryEntry[]): number {
     const days = new Set(log.filter(e => e.type === 'focus').map(e => new Date(e.at).toDateString()));
     const day = new Date();
     if (!days.has(day.toDateString())) day.setDate(day.getDate() - 1);
@@ -1076,33 +1293,33 @@ class History {
     return n;
   }
 
-  static render() {
+  static render(): void {
     const log = this.load();
-    const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    const setText = (id: string, v: string | number): void => { const el = byId(id); if (el) el.textContent = String(v); };
     const today = log.filter(e => this.isToday(e.at));
     const focus = today.filter(e => e.type === 'focus');
     const focusMin = focus.reduce((n, e) => n + e.minutes, 0);
     const goal = loadSettings().goal;
 
     // Counts beside the phase names
-    [
+    ([
       ['countFocus', focus.length],
       ['countShort', today.filter(e => e.kind === 'short').length],
       ['countLong', today.filter(e => e.kind === 'long').length]
-    ].forEach(([id, n]) => {
-      const el = document.getElementById(id);
+    ] as const).forEach(([id, n]) => {
+      const el = byId(id);
       if (!el) return;
-      el.textContent = n;
+      el.textContent = String(n);
       el.toggleAttribute('data-zero', n === 0);
     });
 
-    const todayText = document.getElementById('todayText');
+    const todayText = byId('todayText');
     if (todayText) {
       todayText.textContent = `${DOMUtils.fmtMinutes(focusMin)} / ${DOMUtils.fmtMinutes(goal)}`;
       todayText.classList.toggle('is-met', focusMin >= goal);
     }
     setText('goalText', `${DOMUtils.fmtMinutes(focusMin)} of ${DOMUtils.fmtMinutes(goal)}`);
-    const fill = document.getElementById('goalFill');
+    const fill = byId('goalFill');
     if (fill) fill.style.width = `${Math.min(100, (focusMin / goal) * 100).toFixed(1)}%`;
 
     setText('statFocus', DOMUtils.fmtMinutes(focusMin));
@@ -1110,13 +1327,13 @@ class History {
     setText('statStreak', this.streak(log));
 
     // Today's worldline: every session on a 24-hour line
-    const strip = document.getElementById('dayStrip');
+    const strip = byId('dayStrip');
     if (strip) {
       const DAY = 86400000;
       const midnight = new Date();
       midnight.setHours(0, 0, 0, 0);
       const start0 = midnight.getTime();
-      const pct = ms => `${(((ms - start0) / DAY) * 100).toFixed(3)}%`;
+      const pct = (ms: number): string => `${(((ms - start0) / DAY) * 100).toFixed(3)}%`;
       const segs = today.map(e => {
         const start = Math.max(start0, e.at - e.minutes * 60000);
         const seg = document.createElement('span');
@@ -1133,7 +1350,7 @@ class History {
     }
 
     setText('historyCount', log.length);
-    const list = document.getElementById('historyList');
+    const list = byId('historyList');
     if (!list) return;
     list.replaceChildren(...log.map(entry => {
       const li = document.createElement('li');
@@ -1159,7 +1376,7 @@ class History {
 
 // ── Built-in scenes, painted on a canvas ─────────────────────────────────────
 
-const SCENES = {
+const SCENES: Record<SceneId, Scene> = {
   forest: {
     label: 'Night forest', caption: 'Pines in fog under a small moon.', theme: '#0a0e11',
     sky: ['#06090b', '#121c22', '#34444b'], haze: '#52636a', near: '#030506',
@@ -1182,36 +1399,42 @@ const SCENES = {
 };
 
 class Scenery {
+  canvases: HTMLCanvasElement[];
+  grid: HTMLElement | null;
+  current: SceneId;
+  swatchesDrawn = false;
+  lastSize = '';
+  onPick: ((id: SceneId) => void) | null = null;
+
   constructor() {
-    this.canvases = [document.getElementById('sceneSharp'), document.getElementById('sceneSoft')].filter(Boolean);
-    this.grid = document.getElementById('sceneGrid');
+    this.canvases = [byId<HTMLCanvasElement>('sceneSharp'), byId<HTMLCanvasElement>('sceneSoft')]
+      .filter((c): c is HTMLCanvasElement => !!c);
+    this.grid = byId('sceneGrid');
     let saved = Store.get(SCENE_KEY, 'forest');
     if (saved === 'winden') { // renamed
       saved = 'forest';
       Store.set(SCENE_KEY, saved);
     }
-    this.current = SCENES[saved] ? saved : 'forest';
-    this.swatchesDrawn = false;
-    this.lastSize = '';
-    this.onPick = null;
+    this.current = isKey(SCENES, saved) ? saved : 'forest';
 
     this.buildPicker();
     this.apply(this.current, { save: false });
 
-    let resizeTimer = null;
+    let resizeTimer: number | undefined;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => this.paintMain(), 150);
     });
   }
 
-  get scene() {
+  get scene(): Scene {
     return SCENES[this.current];
   }
 
-  buildPicker() {
-    if (!this.grid) return;
-    Object.entries(SCENES).forEach(([id, scene]) => {
+  buildPicker(): void {
+    const grid = this.grid;
+    if (!grid) return;
+    (Object.entries(SCENES) as [SceneId, Scene][]).forEach(([id, scene]) => {
       const btn = document.createElement('button');
       btn.className = 'thumb';
       btn.dataset.scene = id;
@@ -1224,26 +1447,27 @@ class Scenery {
         this.apply(id);
         this.onPick?.(id);
       });
-      this.grid.appendChild(btn);
+      grid.appendChild(btn);
     });
   }
 
-  renderSwatches() {
+  renderSwatches(): void {
     if (this.swatchesDrawn || !this.grid) return;
-    this.grid.querySelectorAll('.thumb').forEach(btn => {
+    this.grid.querySelectorAll<HTMLElement>('.thumb').forEach(btn => {
       const c = btn.querySelector('canvas');
-      if (c && c.clientWidth) Scenery.paint(c, SCENES[btn.dataset.scene], c.clientWidth, c.clientHeight);
+      const id = btn.dataset.scene;
+      if (c && c.clientWidth && isKey(SCENES, id)) Scenery.paint(c, SCENES[id], c.clientWidth, c.clientHeight);
     });
     this.swatchesDrawn = true;
   }
 
-  markActive(active) {
-    this.grid?.querySelectorAll('.thumb').forEach(btn => {
+  markActive(active: boolean): void {
+    this.grid?.querySelectorAll<HTMLElement>('.thumb').forEach(btn => {
       btn.setAttribute('aria-pressed', String(active && btn.dataset.scene === this.current));
     });
   }
 
-  apply(id, { save = true } = {}) {
+  apply(id: SceneId, { save = true }: { save?: boolean } = {}): void {
     if (!SCENES[id]) return;
     this.current = id;
     document.documentElement.dataset.scene = id;
@@ -1253,7 +1477,7 @@ class Scenery {
     this.paintMain();
   }
 
-  paintMain() {
+  paintMain(): void {
     const first = this.canvases[0];
     if (!first) return;
     // A photo covers the scene, so it is only painted once it is needed
@@ -1268,13 +1492,13 @@ class Scenery {
       if (c !== first) {
         c.width = first.width;
         c.height = first.height;
-        c.getContext('2d').drawImage(first, 0, 0);
+        c.getContext('2d')?.drawImage(first, 0, 0);
       }
       c.classList.add('is-ready');
     });
   }
 
-  static rng(seedText) {
+  static rng(seedText: string): () => number {
     let a = 0;
     for (const ch of seedText) a = Math.imul(a ^ ch.charCodeAt(0), 2654435761) >>> 0;
     return () => {
@@ -1286,14 +1510,14 @@ class Scenery {
     };
   }
 
-  static mix(hexA, hexB, t, alpha = 1) {
+  static mix(hexA: string, hexB: string, t: number, alpha: number | string = 1): string {
     const a = parseInt(hexA.slice(1), 16), b = parseInt(hexB.slice(1), 16);
-    const ch = shift => Math.round(((a >> shift) & 255) + (((b >> shift) & 255) - ((a >> shift) & 255)) * t);
+    const ch = (shift: number): number => Math.round(((a >> shift) & 255) + (((b >> shift) & 255) - ((a >> shift) & 255)) * t);
     return `rgba(${ch(16)}, ${ch(8)}, ${ch(0)}, ${alpha})`;
   }
 
   // Midpoint displacement gives sharp, faceted crests
-  static ridge(rand, levels, rough) {
+  static ridge(rand: () => number, levels: number, rough: number): number[] {
     const n = 1 << levels;
     const pts = new Float32Array(n + 1);
     pts[0] = rand();
@@ -1310,7 +1534,7 @@ class Scenery {
     return Array.from(pts, v => (v - min) / (max - min || 1));
   }
 
-  static stars(ctx, rand, w, h, density, band = 0.62) {
+  static stars(ctx: CanvasRenderingContext2D, rand: () => number, w: number, h: number, density: number, band = 0.62): void {
     const count = Math.round((w * h) / 1600 * density);
     for (let i = 0; i < count; i++) {
       const x = rand() * w;
@@ -1324,18 +1548,19 @@ class Scenery {
     }
   }
 
-  static paint(canvas, scene, w, h) {
+  static paint(canvas: HTMLCanvasElement, scene: Scene, w: number, h: number): void {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     const ctx = canvas.getContext('2d');
+    if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const rand = Scenery.rng(scene.label);
     if (scene.blackHole) Scenery.paintBlackHole(ctx, rand, w, h);
     else Scenery.paintRidges(ctx, rand, scene, w, h);
   }
 
-  static paintRidges(ctx, rand, scene, w, h) {
+  static paintRidges(ctx: CanvasRenderingContext2D, rand: () => number, scene: RidgeScene, w: number, h: number): void {
     const TAU = Math.PI * 2;
     const [lx, ly, lr, lightRgb] = scene.light;
 
@@ -1368,8 +1593,8 @@ class Scenery {
       const amp = h * (0.2 - 0.1 * t);
       const pts = Scenery.ridge(rand, 5 + Math.round(t * 2), scene.rough);
       const color = Scenery.mix(scene.haze, scene.near, Math.pow(t, 0.7));
-      const yAt = k => base - pts[k] * amp;
-      const xAt = k => (k / (pts.length - 1)) * w;
+      const yAt = (k: number): number => base - pts[k] * amp;
+      const xAt = (k: number): number => (k / (pts.length - 1)) * w;
 
       ctx.beginPath();
       ctx.moveTo(0, h);
@@ -1415,7 +1640,7 @@ class Scenery {
 
   // A Gargantua-style black hole: the disk passes behind and in front of the shadow,
   // and its far side is lensed into a ring over the top
-  static paintBlackHole(ctx, rand, w, h) {
+  static paintBlackHole(ctx: CanvasRenderingContext2D, rand: () => number, w: number, h: number): void {
     const TAU = Math.PI * 2;
     ctx.fillStyle = '#030305';
     ctx.fillRect(0, 0, w, h);
@@ -1428,7 +1653,7 @@ class Scenery {
 
     const cx = w * 0.66, cy = h * 0.38, R = Math.min(w, h) * 0.12;
     const tilt = -0.08;
-    const disk = (from, to) => {
+    const disk = (from: number, to: number): void => {
       for (let k = 0; k < 140; k++) {
         const t = k / 139;
         const rx = R * (1.5 + 2.1 * t);
@@ -1467,73 +1692,99 @@ class Scenery {
 // ── Picture of the day (NASA or Bing, passed through the worker) ─────────────
 
 const PICTURE_FEED_VERSION = 4; // bump when the worker's list format changes, to skip stale caches
-const PICTURE_SOURCES = {
+const PICTURE_SOURCES: Record<PictureSourceId, { who: string; picture: string }> = {
   apod: { who: 'NASA', picture: 'NASA\u2019s space picture' },
   bing: { who: 'Bing', picture: 'Bing\u2019s photo' }
 };
 
 class Wallpaper {
-  constructor(scenery) {
+  scenery: Scenery;
+  root: HTMLElement;
+  prefs: WallPrefs;
+  stats: Record<string, PictureStats>; // measured pictures, by id
+  lists: Partial<Record<PictureSourceId, Picture[]>> = {}; // recent pictures per source
+  shownSource: WallSourceId | null = null; // the source on screen, which differs from prefs.source after a fallback
+  current: Picture | null = null;
+  currentSrc: string | null = null;
+  gridBuilt = false;
+  gridWanted = false; // the sheet has been opened, so keep the thumbnails up to date
+  gridSource: WallSourceId | null = null;
+  onChange: (() => void) | null = null;
+  loadedDay?: string | null; // the day the lists were fetched
+  els: {
+    sources: NodeListOf<HTMLInputElement>;
+    dark: HTMLInputElement | null;
+    develop: HTMLInputElement | null;
+    dim: HTMLInputElement | null;
+    dimVal: HTMLElement | null;
+    grid: HTMLElement | null;
+    status: HTMLElement | null;
+    captionTitle: HTMLElement | null;
+    captionText: HTMLElement | null;
+    captionLink: HTMLAnchorElement | null;
+  };
+  defaultStatus: string;
+  note: string | null = null; // why the picture on screen isn't from the chosen source
+
+  constructor(scenery: Scenery) {
     this.scenery = scenery;
     this.root = document.documentElement;
-    this.prefs = { source: 'apod', preferDark: false, develop: true, dim: 20, pick: null, ...Store.get(WALL_KEY, {}) };
-    if (!PICTURE_SOURCES[this.prefs.source] && this.prefs.source !== 'scene') this.prefs.source = 'apod';
+    // Saved fields are trusted as before; the source is checked below
+    this.prefs = {
+      source: 'apod', preferDark: false, develop: true, dim: 20, pick: null,
+      ...fieldsOf(Store.get(WALL_KEY, {}))
+    } as WallPrefs;
+    if (!isKey(PICTURE_SOURCES, this.prefs.source) && this.prefs.source !== 'scene') this.prefs.source = 'apod';
     // Earlier versions defaulted "prefer dark" on, which could hide today's picture
     if ((this.prefs.rev || 0) < 2) {
       this.prefs.preferDark = false;
       this.prefs.rev = 2;
       Store.set(WALL_KEY, this.prefs);
     }
-    this.stats = Store.get(WALL_STATS_KEY, {});
-    this.lists = {}; // recent pictures per source
-    this.shownSource = null; // the source on screen, which differs from prefs.source after a fallback
-    this.current = null;
-    this.currentSrc = null;
-    this.gridBuilt = false;
-    this.gridWanted = false; // the sheet has been opened, so keep the thumbnails up to date
-    this.gridSource = null;
-    this.onChange = null;
+    this.stats = Store.get(WALL_STATS_KEY, {}) as Record<string, PictureStats>;
 
     this.els = {
-      sources: document.querySelectorAll('input[name="wallSource"]'),
-      dark: document.getElementById('wallDark'),
-      develop: document.getElementById('wallDevelop'),
-      dim: document.getElementById('wallDim'),
-      dimVal: document.getElementById('wallDimVal'),
-      grid: document.getElementById('wallGrid'),
-      status: document.getElementById('wallStatus'),
-      captionTitle: document.getElementById('captionTitle'),
-      captionText: document.getElementById('captionText'),
-      captionLink: document.getElementById('captionLink')
+      sources: document.querySelectorAll<HTMLInputElement>('input[name="wallSource"]'),
+      dark: byId<HTMLInputElement>('wallDark'),
+      develop: byId<HTMLInputElement>('wallDevelop'),
+      dim: byId<HTMLInputElement>('wallDim'),
+      dimVal: byId('wallDimVal'),
+      grid: byId('wallGrid'),
+      status: byId('wallStatus'),
+      captionTitle: byId('captionTitle'),
+      captionText: byId('captionText'),
+      captionLink: byId<HTMLAnchorElement>('captionLink')
     };
     this.defaultStatus = this.els.status?.textContent || '';
-    this.note = null; // why the picture on screen isn't from the chosen source
 
     this.els.sources.forEach(input => input.addEventListener('change', () => {
       if (!input.checked) return;
-      this.prefs.source = input.value;
+      // The radio buttons' values are the sources and "scene"
+      this.prefs.source = input.value as WallSourceId;
       this.prefs.pick = null;
       this.savePrefs();
       this.note = null;
       this.setStatus(null);
       this.prefs.source === 'scene' ? this.useScene() : this.refresh();
     }));
-    this.els.dark?.addEventListener('change', () => {
-      this.prefs.preferDark = this.els.dark.checked;
+    const { dark, develop, dim } = this.els;
+    dark?.addEventListener('change', () => {
+      this.prefs.preferDark = dark.checked;
       this.prefs.pick = null;
       this.savePrefs();
       this.refresh();
     });
-    this.els.develop?.addEventListener('change', () => {
-      this.prefs.develop = this.els.develop.checked;
+    develop?.addEventListener('change', () => {
+      this.prefs.develop = develop.checked;
       this.savePrefs();
       this.onChange?.();
     });
-    this.els.dim?.addEventListener('input', () => {
-      this.prefs.dim = parseInt(this.els.dim.value, 10);
+    dim?.addEventListener('input', () => {
+      this.prefs.dim = parseInt(dim.value, 10);
       this.savePrefs();
       this.applyDim();
-      if (this.current && this.stats[this.current.id]) this.saveLook(this.applyLook(this.stats[this.current.id]));
+      const stats = this.current && this.stats[this.current.id];
+      if (stats) this.saveLook(this.applyLook(stats));
     });
 
     this.syncControls();
@@ -1543,49 +1794,52 @@ class Wallpaper {
     else this.refresh();
   }
 
-  get photoOn() {
+  get photoOn(): boolean {
     return this.prefs.source !== 'scene';
   }
 
-  savePrefs() {
+  savePrefs(): void {
     Store.set(WALL_KEY, this.prefs);
     this.syncControls();
   }
 
-  syncControls() {
+  syncControls(): void {
     const on = this.photoOn;
     this.els.sources.forEach(input => { input.checked = input.value === this.prefs.source; });
     if (this.els.dark) { this.els.dark.checked = this.prefs.preferDark; this.els.dark.disabled = !on; }
     if (this.els.develop) this.els.develop.checked = this.prefs.develop;
-    if (this.els.dim) { this.els.dim.value = this.prefs.dim; this.els.dim.disabled = !on; }
-    if (this.els.dimVal) this.els.dimVal.textContent = this.prefs.dim;
+    if (this.els.dim) { this.els.dim.value = String(this.prefs.dim); this.els.dim.disabled = !on; }
+    if (this.els.dimVal) this.els.dimVal.textContent = String(this.prefs.dim);
     this.scenery.markActive(!on);
   }
 
-  setStatus(text) {
+  setStatus(text: string | null): void {
     if (this.els.status) this.els.status.textContent = text || this.note || this.defaultStatus;
   }
 
-  applyDim() {
+  applyDim(): void {
     this.root.style.setProperty('--dim', (this.prefs.dim / 100).toFixed(2));
   }
 
-  turnOff() {
+  turnOff(): void {
     this.prefs.source = 'scene';
     this.savePrefs();
     this.useScene();
   }
 
-  static valid(img) {
-    const ok = url => typeof url === 'string' && url.startsWith('/api/wallpaper/image?') && !/["\\)\s]/.test(url);
-    return img && typeof img.id === 'string' && img.src && ['thumb', 'sd', 'hd', 'portrait'].every(k => ok(img.src[k]));
+  static valid(img: unknown): img is Picture {
+    const ok = (url: unknown): boolean => typeof url === 'string' && url.startsWith('/api/wallpaper/image?') && !/["\\)\s]/.test(url);
+    const fields = fieldsOf(img);
+    const src = fieldsOf(fields.src);
+    return !!img && typeof fields.id === 'string' && !!fields.src && ['thumb', 'sd', 'hd', 'portrait'].every(k => ok(src[k]));
   }
 
-  async load(source) {
-    if (this.lists[source]) return this.lists[source];
+  async load(source: PictureSourceId): Promise<Picture[]> {
+    const loaded = this.lists[source];
+    if (loaded) return loaded;
     const res = await fetch(`/api/wallpaper?source=${source}&v=${PICTURE_FEED_VERSION}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
+    const data: { images?: unknown[] } = await res.json();
     const images = (data.images || []).filter(Wallpaper.valid);
     if (!images.length) throw new Error('no pictures');
     this.lists[source] = images;
@@ -1594,7 +1848,7 @@ class Wallpaper {
   }
 
   // A tab left open overnight: fetch the new day's picture, but not in the middle of a session
-  rollover(busy) {
+  rollover(busy: boolean): void {
     if (!this.photoOn || busy || !this.loadedDay || this.loadedDay === new Date().toDateString()) return;
     this.lists = {};
     this.loadedDay = null;
@@ -1602,16 +1856,18 @@ class Wallpaper {
     this.refresh();
   }
 
-  get images() {
-    return this.lists[this.shownSource || this.prefs.source] || [];
+  get images(): Picture[] {
+    const source = this.shownSource || this.prefs.source;
+    return (source === 'scene' ? undefined : this.lists[source]) || [];
   }
 
   // A picture that won't load leaves the list, so it isn't offered again this visit
-  forget(img) {
+  forget(img: Picture): void {
     let dropped = false;
-    for (const source of Object.keys(this.lists)) {
-      const kept = this.lists[source].filter(i => i !== img);
-      dropped ||= kept.length !== this.lists[source].length;
+    for (const source of Object.keys(this.lists) as PictureSourceId[]) {
+      const list = this.lists[source] ?? [];
+      const kept = list.filter(i => i !== img);
+      dropped ||= kept.length !== list.length;
       this.lists[source] = kept;
     }
     if (dropped && this.gridBuilt) {
@@ -1622,12 +1878,12 @@ class Wallpaper {
 
   // Today's picture from the chosen source; if that source doesn't answer, the other
   // one; if neither does, a painted scene. Each fallback says so.
-  async refresh() {
+  async refresh(): Promise<void> {
     const source = this.prefs.source;
     if (source === 'scene') return;
     this.note = null;
     this.setStatus(null);
-    const order = [source, ...Object.keys(PICTURE_SOURCES).filter(s => s !== source)];
+    const order = [source, ...(Object.keys(PICTURE_SOURCES) as PictureSourceId[]).filter(s => s !== source)];
     for (const candidate of order) {
       try {
         const images = await this.load(candidate);
@@ -1663,7 +1919,7 @@ class Wallpaper {
     window.app?.toast?.('Picture of the day.', 'Couldn\u2019t load one right now, so this is a painted scene.');
   }
 
-  async choose(images) {
+  async choose(images: Picture[]): Promise<Picture> {
     const today = new Date().toDateString();
     const pick = this.prefs.pick;
     if (pick && pick.day === today) {
@@ -1671,24 +1927,25 @@ class Wallpaper {
       if (picked) return picked;
     }
     if (!this.prefs.preferDark) return images[0];
-    let darkest = null;
+    let darkest: Picture | null = null;
     for (const img of images) {
       const s = await this.analyze(img).catch(() => null);
       if (!s) continue;
       if (s.lum < DARK_PHOTO_LUM) return img;
-      if (!darkest || s.lum < this.stats[darkest.id].lum) darkest = img;
+      // analyze() has saved the stats of every picture darkest can be
+      if (!darkest || s.lum < (this.stats[darkest.id]?.lum ?? Infinity)) darkest = img;
     }
     return darkest || images[0];
   }
 
   // Portrait crop on tall screens, full resolution on large ones
-  static pickSrc(img) {
+  static pickSrc(img: Picture): string {
     if (window.innerHeight > window.innerWidth) return img.src.portrait;
     const dpr = window.devicePixelRatio || 1;
     return window.innerWidth * dpr > 1400 ? img.src.hd : img.src.sd;
   }
 
-  static loadImage(src) {
+  static loadImage(src: string): Promise<HTMLImageElement> {
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve(img);
@@ -1697,8 +1954,9 @@ class Wallpaper {
     });
   }
 
-  async analyze(img) {
-    if (this.stats[img.id]) return this.stats[img.id];
+  async analyze(img: Picture): Promise<PictureStats> {
+    const known = this.stats[img.id];
+    if (known) return known;
     const el = await Wallpaper.loadImage(img.src.thumb);
     const s = Wallpaper.measure(el);
     this.stats[img.id] = s;
@@ -1709,12 +1967,13 @@ class Wallpaper {
   }
 
   // Brightness (weighted to the lower left, where the time sits) and the strongest hue
-  static measure(img) {
+  static measure(img: HTMLImageElement): PictureStats {
     const W = 48, H = 30;
     const c = document.createElement('canvas');
     c.width = W;
     c.height = H;
     const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new Error('no canvas'); // analyze() callers treat this as a picture that failed
     ctx.drawImage(img, 0, 0, W, H);
     const { data } = ctx.getImageData(0, 0, W, H);
     const bins = Array.from({ length: 18 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
@@ -1745,34 +2004,34 @@ class Wallpaper {
     };
   }
 
-  static luminance([r, g, b]) {
-    const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  static luminance([r, g, b]: readonly number[]): number {
+    const lin = (v: number): number => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
     return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   }
 
-  static contrast(a, b) {
+  static contrast(a: readonly number[], b: readonly number[]): number {
     const la = Wallpaper.luminance(a), lb = Wallpaper.luminance(b);
     return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
   }
 
-  static rgbToHsl([r, g, b]) {
+  static rgbToHsl([r, g, b]: Rgb): Hsl {
     r /= 255; g /= 255; b /= 255;
     const max = Math.max(r, g, b), min = Math.min(r, g, b);
     const l = (max + min) / 2;
     if (max === min) return [0, 0, l];
     const d = max - min;
     const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    let h;
+    let h: number;
     if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
     else if (max === g) h = (b - r) / d + 2;
     else h = (r - g) / d + 4;
     return [h / 6, s, l];
   }
 
-  static hslToRgb([h, s, l]) {
+  static hslToRgb([h, s, l]: readonly number[]): Rgb {
     const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
     const p = 2 * l - q;
-    const hue = t => {
+    const hue = (t: number): number => {
       if (t < 0) t += 1;
       if (t > 1) t -= 1;
       if (t < 1 / 6) return p + (q - p) * 6 * t;
@@ -1780,15 +2039,15 @@ class Wallpaper {
       if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
       return p;
     };
-    return [hue(h + 1 / 3), hue(h), hue(h - 1 / 3)].map(v => Math.round(v * 255));
+    return [hue(h + 1 / 3), hue(h), hue(h - 1 / 3)].map(v => Math.round(v * 255)) as Rgb;
   }
 
-  static hex(rgb) {
+  static hex(rgb: readonly number[]): string {
     return `#${rgb.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
   }
 
   // An accent from the picture's hue, lightened or darkened until it reads on the tone
-  static accentFor(hsl, tone) {
+  static accentFor(hsl: readonly number[] | null, tone: Tone): { accent: string; ink: string } {
     const h = hsl ? hsl[0] : 0.12;
     const s = hsl ? Math.min(0.85, Math.max(0.45, hsl[1])) : 0.8;
     if (tone === 'dark') {
@@ -1810,8 +2069,8 @@ class Wallpaper {
     return { accent: Wallpaper.hex(accent), ink: '#ffffff' };
   }
 
-  applyLook(s) {
-    const tone = s.lum * (1 - this.prefs.dim / 100) > LIGHT_UI_LUM ? 'light' : 'dark';
+  applyLook(s: PictureStats): Look {
+    const tone: Tone = s.lum * (1 - this.prefs.dim / 100) > LIGHT_UI_LUM ? 'light' : 'dark';
     const { accent, ink } = Wallpaper.accentFor(s.accent, tone);
     const toward = tone === 'dark' ? [0, 0, 0] : [255, 255, 255];
     const bg = Wallpaper.hex(s.avg.map((v, i) => v + (toward[i] - v) * 0.7));
@@ -1824,7 +2083,7 @@ class Wallpaper {
     return { tone, accent, ink, bg };
   }
 
-  async show(img, from = this.prefs.source) {
+  async show(img: Picture, from: WallSourceId = this.prefs.source): Promise<void> {
     const source = this.prefs.source;
     const stats = await this.analyze(img);
     let src = Wallpaper.pickSrc(img);
@@ -1847,11 +2106,11 @@ class Wallpaper {
     this.renderGrid();
   }
 
-  saveLook(look) {
+  saveLook(look: Look): void {
     if (this.currentSrc) Store.set(LOOK_KEY, { ...look, wall: this.currentSrc, dim: this.prefs.dim });
   }
 
-  useScene() {
+  useScene(): void {
     this.current = null;
     this.currentSrc = null;
     this.shownSource = null;
@@ -1868,7 +2127,7 @@ class Wallpaper {
   }
 
   // The museum label in the corner: the picture's title, caption and credit, or the scene's
-  updateCaption() {
+  updateCaption(): void {
     const { captionTitle, captionText, captionLink } = this.els;
     const img = this.current;
     if (captionTitle) captionTitle.textContent = img ? (img.title || 'Picture of the day') : this.scenery.scene.label;
@@ -1883,7 +2142,7 @@ class Wallpaper {
     }
   }
 
-  static dayLabel(yyyymmdd) {
+  static dayLabel(yyyymmdd: string | null | undefined): string {
     const m = /^(\d{4})(\d{2})(\d{2})$/.exec(yyyymmdd || '');
     if (!m) return '';
     const d = new Date(+m[1], +m[2] - 1, +m[3]);
@@ -1896,7 +2155,7 @@ class Wallpaper {
   }
 
   // Thumbnails of recent pictures from the source on screen; built the first time the sheet opens
-  renderGrid(build = false) {
+  renderGrid(build = false): void {
     const grid = this.els.grid;
     if (!grid) return;
     if (build) this.gridWanted = true;
@@ -1936,7 +2195,7 @@ class Wallpaper {
       this.gridBuilt = true;
       this.gridSource = this.shownSource;
     }
-    grid.querySelectorAll('.thumb').forEach(btn => {
+    grid.querySelectorAll<HTMLElement>('.thumb').forEach(btn => {
       btn.setAttribute('aria-pressed', String(btn.dataset.id === this.current?.id));
     });
   }
@@ -1945,11 +2204,14 @@ class Wallpaper {
 // ── Sheets and modals ────────────────────────────────────────────────────────
 
 class Sheet {
-  static all = [];
+  static all: Sheet[] = [];
+  panel: HTMLElement | null;
+  triggers: HTMLElement[];
+  onOpen: (() => void) | undefined;
 
-  constructor(panelId, triggerIds, { onOpen } = {}) {
-    this.panel = document.getElementById(panelId);
-    this.triggers = triggerIds.map(id => document.getElementById(id)).filter(Boolean);
+  constructor(panelId: string, triggerIds: string[], { onOpen }: { onOpen?: () => void } = {}) {
+    this.panel = byId(panelId);
+    this.triggers = triggerIds.map(id => byId(id)).filter((t): t is HTMLElement => !!t);
     this.onOpen = onOpen;
     if (!this.panel) return;
     Sheet.all.push(this);
@@ -1959,10 +2221,10 @@ class Sheet {
 
     // composedPath survives re-renders that detach the clicked node
     document.addEventListener('click', e => {
-      if (!this.isOpen) return;
+      if (!this.isOpen || !this.panel) return;
       const path = e.composedPath();
       if (path.includes(this.panel) || this.triggers.some(t => path.includes(t))) return;
-      if (path.some(el => el.classList?.contains('overlay'))) return;
+      if (path.some(el => el instanceof Element && el.classList.contains('overlay'))) return;
       this.close();
     });
     document.addEventListener('keydown', e => {
@@ -1971,50 +2233,60 @@ class Sheet {
     this.close();
   }
 
-  get isOpen() { return this.panel?.classList.contains('open'); }
+  get isOpen(): boolean { return !!this.panel?.classList.contains('open'); }
 
-  open() {
+  open(): void {
     Sheet.all.forEach(s => { if (s !== this) s.close(); });
+    // Only sheets with a panel are listed and wired up
+    if (!this.panel) return;
     this.panel.classList.add('open');
     this.panel.inert = false;
     this.triggers.forEach(t => t.setAttribute('aria-expanded', 'true'));
     this.onOpen?.();
   }
 
-  close() {
+  close(): void {
     if (!this.panel) return;
     this.panel.classList.remove('open');
     this.panel.inert = true;
     this.triggers.forEach(t => t.setAttribute('aria-expanded', 'false'));
   }
 
-  toggle() { this.isOpen ? this.close() : this.open(); }
+  toggle(): void { this.isOpen ? this.close() : this.open(); }
 }
 
 class Modal {
-  constructor(id, { openers = [] } = {}) {
-    this.el = document.getElementById(id);
-    if (!this.el) return;
-    this.el.inert = true;
-    this.el.addEventListener('click', e => { if (e.target === this.el) this.close(); });
-    this.el.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => this.close()));
+  el: HTMLElement | null;
+  returnFocus: HTMLElement | null = null;
+
+  constructor(id: string, { openers = [] }: { openers?: string[] } = {}) {
+    this.el = byId(id);
+    const el = this.el;
+    if (!el) return;
+    el.inert = true;
+    el.addEventListener('click', e => { if (e.target === el) this.close(); });
+    el.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => this.close()));
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && this.isOpen) this.close(); });
     openers.forEach(openerId => {
       document.getElementById(openerId)?.addEventListener('click', e => { e.preventDefault(); this.open(); });
     });
   }
 
-  get isOpen() { return this.el?.classList.contains('open'); }
+  get isOpen(): boolean { return !!this.el?.classList.contains('open'); }
 
-  open() {
-    this.returnFocus = document.activeElement;
-    this.el.inert = false;
-    this.el.classList.add('open');
-    this.el.setAttribute('aria-hidden', 'false');
-    setTimeout(() => this.el.querySelector('.panel-actions .btn--primary')?.focus(), 50);
+  // Only reachable once the modal's element exists (its openers and listeners need it)
+  open(): void {
+    const el = this.el;
+    if (!el) return;
+    this.returnFocus = document.activeElement as HTMLElement | null;
+    el.inert = false;
+    el.classList.add('open');
+    el.setAttribute('aria-hidden', 'false');
+    setTimeout(() => el.querySelector<HTMLElement>('.panel-actions .btn--primary')?.focus(), 50);
   }
 
-  close() {
+  close(): void {
+    if (!this.el) return;
     this.el.classList.remove('open');
     this.el.setAttribute('aria-hidden', 'true');
     this.el.inert = true;
@@ -2025,22 +2297,28 @@ class Modal {
 // ── The browser tab's icon becomes a progress ring while a timer runs ────────
 
 class TabIcon {
+  link: HTMLLinkElement | null;
+  baseHref: string | null | undefined;
+  baseType: string | null | undefined;
+  canvas: HTMLCanvasElement;
+  key: string | null = null;
+
   constructor() {
-    this.link = document.querySelector('link[rel="icon"]');
+    this.link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     this.baseHref = this.link?.getAttribute('href');
     this.baseType = this.link?.getAttribute('type');
     this.canvas = document.createElement('canvas');
     this.canvas.width = 64;
     this.canvas.height = 64;
-    this.key = null;
   }
 
-  render(timer) {
+  render(timer: Timer): void {
     if (!this.link) return;
     if (!timer.running) {
       if (this.key !== null) {
-        this.link.setAttribute('type', this.baseType);
-        this.link.setAttribute('href', this.baseHref);
+        // As before, a missing attribute is put back as the text "null"
+        this.link.setAttribute('type', String(this.baseType));
+        this.link.setAttribute('href', String(this.baseHref));
         this.key = null;
       }
       return;
@@ -2052,6 +2330,7 @@ class TabIcon {
     this.key = key;
     const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#f2c94c';
     const ctx = this.canvas.getContext('2d');
+    if (!ctx) return;
     ctx.clearRect(0, 0, 64, 64);
     ctx.fillStyle = '#0e0e11';
     ctx.beginPath();
@@ -2074,59 +2353,68 @@ class TabIcon {
 // ── Pop-out mini timer (Document Picture-in-Picture, Chromium browsers) ──────
 
 class PopOut {
-  constructor(app) {
+  app: App;
+  win: Window | null = null;
+  btn: HTMLElement | null;
+  // The pop-out window's own elements, made when it opens
+  label: HTMLElement | null = null;
+  digits: HTMLElement | null = null;
+  button: HTMLButtonElement | null = null;
+
+  constructor(app: App) {
     this.app = app;
-    this.win = null;
-    this.btn = document.getElementById('popoutBtn');
+    this.btn = byId('popoutBtn');
     if (!PopOut.supported || !this.btn) return;
     this.btn.hidden = false;
     this.btn.addEventListener('click', () => this.toggle());
   }
 
-  static get supported() {
+  static get supported(): boolean {
     return 'documentPictureInPicture' in window;
   }
 
-  async toggle() {
-    if (!PopOut.supported) return;
+  async toggle(): Promise<void> {
+    const pip = window.documentPictureInPicture;
+    if (!pip) return;
     if (this.win) {
       this.win.close();
       return;
     }
     try {
-      const win = await window.documentPictureInPicture.requestWindow({ width: 300, height: 180 });
+      const win = await pip.requestWindow({ width: 300, height: 180 });
       const doc = win.document;
       const css = doc.createElement('link');
       css.rel = 'stylesheet';
-      css.href = document.querySelector('link[rel="stylesheet"]').href;
+      // Throws without a stylesheet on the page, which the catch below swallows, as before
+      css.href = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"]')!.href;
       doc.head.append(css);
       doc.title = '0bsidian';
       doc.body.style.margin = '0';
 
       const wrap = doc.createElement('div');
       wrap.className = 'pip';
-      this.label = doc.createElement('p');
-      this.label.className = 'phase-line';
-      this.digits = doc.createElement('div');
-      this.digits.className = 'timer-digits';
-      this.button = doc.createElement('button');
-      this.button.className = 'start';
-      this.button.addEventListener('click', () => this.app.timer.toggle());
-      wrap.append(this.label, this.digits, this.button);
+      const label = this.label = doc.createElement('p');
+      label.className = 'phase-line';
+      const digits = this.digits = doc.createElement('div');
+      digits.className = 'timer-digits';
+      const button = this.button = doc.createElement('button');
+      button.className = 'start';
+      button.addEventListener('click', () => this.app.timer.toggle());
+      wrap.append(label, digits, button);
       doc.body.append(wrap);
 
       this.win = win;
-      this.btn.classList.add('is-on');
+      this.btn?.classList.add('is-on');
       win.addEventListener('pagehide', () => {
         this.win = null;
-        this.btn.classList.remove('is-on');
+        this.btn?.classList.remove('is-on');
       });
       this.render();
     } catch {}
   }
 
-  render() {
-    if (!this.win) return;
+  render(): void {
+    if (!this.win || !this.label || !this.button) return;
     const root = this.win.document.documentElement;
     const main = document.documentElement;
     root.dataset.tone = main.dataset.tone;
@@ -2141,7 +2429,7 @@ class PopOut {
 
 // ── Home: search, shortcuts and the clock ────────────────────────────────────
 
-const ENGINES = {
+const ENGINES: Record<EngineId, { label: string; url: string }> = {
   google:     { label: 'Google',     url: 'https://www.google.com/search?q=' },
   duckduckgo: { label: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' },
   bing:       { label: 'Bing',       url: 'https://www.bing.com/search?q=' },
@@ -2150,7 +2438,7 @@ const ENGINES = {
   youtube:    { label: 'YouTube',    url: 'https://www.youtube.com/results?search_query=' }
 };
 // "!yt lofi" searches YouTube once, whatever engine is selected
-const BANGS = { g: 'google', ddg: 'duckduckgo', b: 'bing', pm: 'pubmed', w: 'wikipedia', yt: 'youtube' };
+const BANGS: Record<string, EngineId> = { g: 'google', ddg: 'duckduckgo', b: 'bing', pm: 'pubmed', w: 'wikipedia', yt: 'youtube' };
 // The login button: the owner's private dashboard, reachable only over his Tailscale network
 const DASH_URL = 'https://start.lokeshtewari.uk/';
 const MAX_SHORTCUTS = 12;
@@ -2158,7 +2446,7 @@ const MAX_SHORTCUTS = 12;
 // list and raise DEFAULT_SHORTCUTS_VERSION: each browser then adds the ones it is missing,
 // once, ahead of the visitor's own. A visitor can still remove any of them.
 const DEFAULT_SHORTCUTS_VERSION = 2;
-const DEFAULT_SHORTCUTS = [
+const DEFAULT_SHORTCUTS: readonly Shortcut[] = [
   { name: 'YouTube', url: 'https://www.youtube.com/' },
   { name: 'Gmail', url: 'https://mail.google.com/' },
   { name: 'UWorld', url: 'https://www.uworld.com/' },
@@ -2169,16 +2457,35 @@ const COMMON_TLDS = new Set(('com net org edu gov mil int info biz dev app xyz s
   + 'page cloud art design news shop live wiki social email link one top fun club space world').split(' '));
 
 class Home {
+  prefs: HomePrefs;
+  onChange: (() => void) | null = null; // the app re-reads showFocus
+  form: HTMLFormElement | null;
+  input: HTMLInputElement | null;
+  engineSelect: HTMLSelectElement | null;
+  engineName: HTMLElement | null;
+  list: HTMLElement | null;
+  linkForm: HTMLFormElement | null;
+  linkName: HTMLInputElement | null;
+  linkUrl: HTMLInputElement | null;
+  linkUrlHint: string | undefined;
+  clock: {
+    digits: HTMLElement | null;
+    day: HTMLElement | null;
+    date: HTMLElement | null;
+    sep: HTMLElement | null;
+    meridiem: HTMLElement | null;
+  };
+
   constructor() {
     const hourCycle = new Intl.DateTimeFormat([], { hour: 'numeric' }).resolvedOptions().hourCycle || 'h23';
+    // Saved fields are trusted as before; the engine and the links are checked below
     this.prefs = {
       engine: 'google', links: [], clock24: !hourCycle.startsWith('h1'), newTab: false,
-      showFocus: true, countName: '', countDate: '', ...Store.get(HOME_KEY, {})
-    };
-    this.onChange = null; // the app re-reads showFocus
-    if (!ENGINES[this.prefs.engine]) this.prefs.engine = 'google';
+      showFocus: true, countName: '', countDate: '', ...fieldsOf(Store.get(HOME_KEY, {}))
+    } as HomePrefs;
+    if (!isKey(ENGINES, this.prefs.engine)) this.prefs.engine = 'google';
     this.prefs.links = (Array.isArray(this.prefs.links) ? this.prefs.links : [])
-      .filter(l => l && typeof l.name === 'string' && Home.normalizeUrl(l.url))
+      .filter((l): l is Shortcut => !!l && typeof l.name === 'string' && !!Home.normalizeUrl(l.url))
       .slice(0, MAX_SHORTCUTS);
     // Add the site's shortcuts this browser hasn't been offered yet (seeded was `true` in version 1)
     if ((Number(this.prefs.seeded) || 0) < DEFAULT_SHORTCUTS_VERSION) {
@@ -2189,31 +2496,33 @@ class Home {
       Store.set(HOME_KEY, this.prefs);
     }
 
-    this.form = document.getElementById('searchForm');
-    this.input = document.getElementById('searchInput');
-    this.engineSelect = document.getElementById('searchEngine');
-    this.engineName = document.getElementById('engineName');
-    this.list = document.getElementById('shortcutList');
-    this.linkForm = document.getElementById('shortcutForm');
-    this.linkName = document.getElementById('shortcutName');
-    this.linkUrl = document.getElementById('shortcutUrl');
+    this.form = byId<HTMLFormElement>('searchForm');
+    this.input = byId<HTMLInputElement>('searchInput');
+    this.engineSelect = byId<HTMLSelectElement>('searchEngine');
+    this.engineName = byId('engineName');
+    this.list = byId('shortcutList');
+    this.linkForm = byId<HTMLFormElement>('shortcutForm');
+    this.linkName = byId<HTMLInputElement>('shortcutName');
+    this.linkUrl = byId<HTMLInputElement>('shortcutUrl');
     this.linkUrlHint = this.linkUrl?.placeholder;
     this.clock = {
-      digits: document.getElementById('clockDigits'),
-      day: document.getElementById('clockDay'),
-      date: document.getElementById('clockDate'),
-      sep: document.getElementById('clockSep'),
-      meridiem: document.getElementById('clockMeridiem')
+      digits: byId('clockDigits'),
+      day: byId('clockDay'),
+      date: byId('clockDate'),
+      sep: byId('clockSep'),
+      meridiem: byId('clockMeridiem')
     };
 
+    const { input, engineSelect } = this;
     Object.entries(ENGINES).forEach(([id, engine]) => {
       const option = document.createElement('option');
       option.value = id;
       option.textContent = engine.label;
       this.engineSelect?.appendChild(option);
     });
-    this.engineSelect?.addEventListener('change', () => {
-      this.prefs.engine = this.engineSelect.value;
+    engineSelect?.addEventListener('change', () => {
+      // The options are the engines
+      this.prefs.engine = engineSelect.value as EngineId;
       this.save();
       this.renderEngine();
       this.input?.focus();
@@ -2223,13 +2532,13 @@ class Home {
       e.preventDefault();
       this.go(false);
     });
-    this.input?.addEventListener('keydown', (e) => {
+    input?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || e.shiftKey)) {
         e.preventDefault();
         this.go(true);
       } else if (e.key === 'Escape') {
-        if (this.input.value) this.input.value = '';
-        else this.input.blur();
+        if (input.value) input.value = '';
+        else input.blur();
       }
     });
 
@@ -2240,8 +2549,8 @@ class Home {
     document.getElementById('shortcutCancel')?.addEventListener('click', () => this.closeLinkForm());
     this.linkForm?.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.closeLinkForm(); });
 
-    const clock24 = document.getElementById('setClock24');
-    const newTab = document.getElementById('setNewTab');
+    const clock24 = byId<HTMLInputElement>('setClock24');
+    const newTab = byId<HTMLInputElement>('setNewTab');
     if (clock24) {
       clock24.checked = this.prefs.clock24;
       clock24.addEventListener('change', () => { this.prefs.clock24 = clock24.checked; this.save(); this.tickClock(); });
@@ -2251,13 +2560,13 @@ class Home {
       newTab.addEventListener('change', () => { this.prefs.newTab = newTab.checked; this.save(); });
     }
 
-    const showFocus = document.getElementById('setShowFocus');
+    const showFocus = byId<HTMLInputElement>('setShowFocus');
     if (showFocus) {
       showFocus.checked = this.prefs.showFocus !== false;
       showFocus.addEventListener('change', () => { this.prefs.showFocus = showFocus.checked; this.save(); this.onChange?.(); });
     }
-    const text = (id, key, after) => {
-      const el = document.getElementById(id);
+    const text = (id: string, key: 'countName' | 'countDate', after: () => void): void => {
+      const el = byId<HTMLInputElement>(id);
       if (!el) return;
       el.value = typeof this.prefs[key] === 'string' ? this.prefs[key] : '';
       el.addEventListener('input', () => { this.prefs[key] = el.value.trim(); this.save(); after(); });
@@ -2271,34 +2580,34 @@ class Home {
   }
 
   // "Exam in 43 days", from the name and date in settings; nothing once the day has passed
-  countdownText() {
+  countdownText(): string {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(this.prefs.countDate || '');
     if (!m) return '';
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const days = Math.round((new Date(+m[1], +m[2] - 1, +m[3]) - today) / 86400000);
+    const days = Math.round((new Date(+m[1], +m[2] - 1, +m[3]).getTime() - today.getTime()) / 86400000);
     if (!(days >= 0)) return '';
     const name = this.prefs.countName || 'the day';
     if (days === 0) return `${name} is today`;
     return days === 1 ? `${name} tomorrow` : `${name} in ${days} days`;
   }
 
-  save() {
+  save(): void {
     Store.set(HOME_KEY, this.prefs);
   }
 
-  focus() {
+  focus(): void {
     this.input?.focus();
   }
 
-  renderEngine() {
+  renderEngine(): void {
     if (this.engineSelect) this.engineSelect.value = this.prefs.engine;
     if (this.engineName) this.engineName.textContent = ENGINES[this.prefs.engine].label;
     if (this.input) this.input.setAttribute('aria-label', `Search ${ENGINES[this.prefs.engine].label}, or type an address`);
   }
 
   // "github.com" or "https://…" opens the site; anything else is a search
-  static addressFrom(text) {
+  static addressFrom(text: string): string | null {
     const t = text.trim();
     if (!t || /\s/.test(t)) return null;
     if (/^https?:\/\//i.test(t)) return Home.normalizeUrl(t);
@@ -2309,13 +2618,13 @@ class Home {
   }
 
   // Country codes and the common generic endings, so "node.js" or "Dr.Smith" stays a search
-  static isTld(tld) {
+  static isTld(tld: string): boolean {
     const t = tld.toLowerCase();
     if (t.length === 2) return !['js', 'ts', 'py', 'md'].includes(t);
     return COMMON_TLDS.has(t);
   }
 
-  static normalizeUrl(raw) {
+  static normalizeUrl(raw: unknown): string | null {
     if (typeof raw !== 'string' || raw.length > 300) return null;
     const value = /^https?:\/\//i.test(raw.trim()) ? raw.trim() : `https://${raw.trim()}`;
     try {
@@ -2326,26 +2635,28 @@ class Home {
     }
   }
 
-  go(newTab) {
-    const query = this.input?.value.trim();
-    if (!query) {
+  go(newTab: boolean): void {
+    const input = this.input;
+    const query = input?.value.trim();
+    if (!input || !query) {
       this.focus();
       return;
     }
     const bang = /^!([a-z]+)\s+(.+)$/i.exec(query);
-    const engine = bang && BANGS[bang[1].toLowerCase()];
-    const url = engine
+    const name = bang?.[1]?.toLowerCase();
+    const engine = isKey(BANGS, name) ? BANGS[name] : null;
+    const url = engine && bang
       ? `${ENGINES[engine].url}${encodeURIComponent(bang[2])}`
       : Home.addressFrom(query) || `${ENGINES[this.prefs.engine].url}${encodeURIComponent(query)}`;
     if (newTab || this.prefs.newTab) {
       window.open(url, '_blank', 'noopener');
-      this.input.value = '';
+      input.value = '';
     } else {
       window.location.href = url;
     }
   }
 
-  renderLinks() {
+  renderLinks(): void {
     if (!this.list) return;
     const items = this.prefs.links.map((link, i) => {
       const li = document.createElement('li');
@@ -2379,23 +2690,25 @@ class Home {
     this.list.replaceChildren(...items);
   }
 
-  openLinkForm() {
-    if (!this.linkForm) return;
+  // The shortcut form, its fields and the list are on the page together
+  openLinkForm(): void {
+    if (!this.linkForm || !this.list || !this.linkName || !this.linkUrl) return;
     this.linkForm.hidden = false;
     this.list.hidden = true;
     this.linkName.value = '';
     this.linkUrl.value = '';
-    this.linkUrl.placeholder = this.linkUrlHint;
+    this.linkUrl.placeholder = this.linkUrlHint ?? '';
     this.linkName.focus();
   }
 
-  closeLinkForm() {
-    if (!this.linkForm) return;
+  closeLinkForm(): void {
+    if (!this.linkForm || !this.list) return;
     this.linkForm.hidden = true;
     this.list.hidden = false;
   }
 
-  saveLink() {
+  saveLink(): void {
+    if (!this.linkUrl || !this.linkName) return;
     const url = Home.normalizeUrl(this.linkUrl.value);
     if (!url) {
       this.linkUrl.value = '';
@@ -2410,7 +2723,7 @@ class Home {
     this.renderLinks();
   }
 
-  startClock() {
+  startClock(): void {
     this.tickClock();
     setTimeout(() => {
       this.tickClock();
@@ -2419,7 +2732,7 @@ class Home {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.tickClock(); });
   }
 
-  tickClock() {
+  tickClock(): void {
     const now = new Date();
     const mins = String(now.getMinutes()).padStart(2, '0');
     let hours = now.getHours();
@@ -2437,8 +2750,8 @@ class Home {
     }
     if (this.clock.sep) this.clock.sep.hidden = !meridiem;
     const countdown = this.countdownText();
-    const countEl = document.getElementById('countdownText');
-    const countSep = document.getElementById('countdownSep');
+    const countEl = byId('countdownText');
+    const countSep = byId('countdownSep');
     if (countEl) { countEl.hidden = !countdown; countEl.textContent = countdown; }
     if (countSep) countSep.hidden = !countdown;
   }
@@ -2447,10 +2760,24 @@ class Home {
 // ── App ──────────────────────────────────────────────────────────────────────
 
 class App {
+  tabIcon: TabIcon;
+  home: Home;
+  scenery: Scenery;
+  wallpaper: Wallpaper;
+  tasks: Tasks;
+  timer: Timer;
+  ambience: Ambience;
+  popout: PopOut;
+  sheets: { tasks: Sheet; sounds: Sheet; today: Sheet; photo: Sheet; settings: Sheet };
+  about: Modal;
+  dashBtn: HTMLElement | null;
+  zenBtn: HTMLElement | null;
+  view?: View; // set by setView() during construction
+
   constructor() {
     window.app = this;
     LEGACY_KEYS.forEach(k => Store.remove(k));
-    const confirmOverlay = document.getElementById('confirmOverlay');
+    const confirmOverlay = byId('confirmOverlay');
     if (confirmOverlay) confirmOverlay.inert = true;
 
     this.tabIcon = new TabIcon();
@@ -2482,13 +2809,13 @@ class App {
     };
     this.about = new Modal('aboutOverlay', { openers: ['aboutLink'] });
 
-    this.dashBtn = document.getElementById('dashBtn');
+    this.dashBtn = byId('dashBtn');
     this.dashBtn?.addEventListener('click', () => this.openDash());
     this.home.onChange = () => this.applyHomePrefs();
     this.applyHomePrefs();
 
     // The site opens on search; #focus opens the timer
-    document.querySelectorAll('.view-tab').forEach(tab => {
+    document.querySelectorAll<HTMLElement>('.view-tab').forEach(tab => {
       tab.addEventListener('click', () => this.setView(tab.dataset.view, { focusSearch: true }));
     });
     window.addEventListener('hashchange', () => this.setView(location.hash === '#focus' ? 'focus' : 'search'));
@@ -2498,13 +2825,13 @@ class App {
     Quotes.show();
     this.onTimerChange();
 
-    document.getElementById('historyClearBtn')?.addEventListener('click', async () => {
+    byId('historyClearBtn')?.addEventListener('click', async () => {
       if (History.load().length === 0) return;
       if (await siteConfirm('Clear all history? This also resets your streak.')) History.clear();
     });
-    document.getElementById('copyEmailBtn')?.addEventListener('click', (e) => this.copyEmail(e.currentTarget));
+    byId('copyEmailBtn')?.addEventListener('click', (e) => this.copyEmail(e.currentTarget as HTMLElement));
 
-    this.zenBtn = document.getElementById('zenBtn');
+    this.zenBtn = byId('zenBtn');
     this.zenBtn?.addEventListener('click', () => this.toggleZen());
     document.addEventListener('fullscreenchange', () => {
       if (!document.fullscreenElement && this.isZen) this.toggleZen(false);
@@ -2529,14 +2856,14 @@ class App {
     });
   }
 
-  get homeOnly() {
+  get homeOnly(): boolean {
     return this.home.prefs.showFocus === false;
   }
 
   // "show the focus timer" off leaves only the homepage
-  applyHomePrefs() {
+  applyHomePrefs(): void {
     const only = this.homeOnly;
-    document.getElementById('app')?.classList.toggle('home-only', only);
+    byId('app')?.classList.toggle('home-only', only);
     document.documentElement.toggleAttribute('data-home-only', only); // the sheets sit outside .app
     if (only) {
       this.timer.pause();
@@ -2546,23 +2873,24 @@ class App {
   }
 
   // The dashboard lives on a private network, so say what it needs before leaving
-  async openDash() {
+  async openDash(): Promise<void> {
     if (await siteConfirm('This opens Lokesh\u2019s private dashboard, which only loads over Tailscale. Turn on Tailscale first.', { yes: 'open' })) {
       window.location.href = DASH_URL;
     }
   }
 
-  onTimerChange() {
-    this.ambience?.sync();
-    this.popout?.render();
+  // The timer renders while the app is still being built, before these two exist
+  onTimerChange(): void {
+    (this.ambience as Ambience | undefined)?.sync();
+    (this.popout as PopOut | undefined)?.render();
   }
 
-  setView(view, { focusSearch = false } = {}) {
+  setView(view: string | undefined, { focusSearch = false }: { focusSearch?: boolean } = {}): void {
     this.view = view === 'focus' && !this.homeOnly ? 'focus' : 'search';
-    const app = document.getElementById('app');
+    const app = byId('app');
     app?.classList.toggle('view-search', this.view === 'search');
     app?.classList.toggle('view-focus', this.view === 'focus');
-    document.querySelectorAll('.view-tab').forEach(tab => {
+    document.querySelectorAll<HTMLElement>('.view-tab').forEach(tab => {
       tab.setAttribute('aria-selected', String(tab.dataset.view === this.view));
     });
     if (this.view === 'search' && this.isZen) this.toggleZen(false);
@@ -2572,8 +2900,8 @@ class App {
   }
 
   // A short note at the top of the screen; lead is set in italic display type
-  toast(lead, text) {
-    const zone = document.getElementById('toastZone');
+  toast(lead: string, text: string): void {
+    const zone = byId('toastZone');
     if (!zone) return;
     const el = document.createElement('div');
     el.className = 'toast';
@@ -2581,26 +2909,26 @@ class App {
     em.textContent = lead;
     el.append(em, document.createTextNode(` ${text}`));
     zone.append(el);
-    while (zone.children.length > 3) zone.firstElementChild.remove();
+    while (zone.children.length > 3) zone.firstElementChild?.remove();
     setTimeout(() => {
       el.classList.add('is-leaving');
       setTimeout(() => el.remove(), 450);
     }, 5000);
   }
 
-  get isZen() {
-    return document.getElementById('app')?.classList.contains('zen');
+  get isZen(): boolean {
+    return !!byId('app')?.classList.contains('zen');
   }
 
-  toggleZen(force) {
+  toggleZen(force?: boolean): void {
     const on = typeof force === 'boolean' ? force : !this.isZen;
-    document.getElementById('app')?.classList.toggle('zen', on);
+    byId('app')?.classList.toggle('zen', on);
     if (on) document.documentElement.requestFullscreen?.().catch(() => {});
     else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     this.renderZen();
   }
 
-  renderZen() {
+  renderZen(): void {
     if (!this.zenBtn) return;
     const on = this.isZen;
     this.zenBtn.innerHTML = on ? ICONS.collapse : ICONS.expand;
@@ -2609,9 +2937,10 @@ class App {
     this.zenBtn.setAttribute('aria-label', label);
   }
 
-  async copyEmail(btn) {
-    const email = document.getElementById('emailAddress')?.textContent.trim();
-    if (!email) return;
+  async copyEmail(btn: HTMLElement): Promise<void> {
+    const emailEl = byId('emailAddress');
+    const email = emailEl?.textContent?.trim();
+    if (!emailEl || !email) return;
     try {
       await navigator.clipboard.writeText(email);
       const label = btn.textContent;
@@ -2619,18 +2948,18 @@ class App {
       setTimeout(() => { btn.textContent = label; }, 1500);
     } catch {
       const range = document.createRange();
-      range.selectNodeContents(document.getElementById('emailAddress'));
+      range.selectNodeContents(emailEl);
       const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
+      sel?.removeAllRanges();
+      sel?.addRange(range);
     }
   }
 
   // System notification, only when the tab isn't visible
-  notify(title, body) {
+  notify(title: string, body: string): void {
     if (!this.timer?.settings.notify || !document.hidden) return;
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    const options = { body, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: '0bsidian-timer' };
+    const options: NotificationOptions = { body, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: '0bsidian-timer' };
     if (navigator.serviceWorker?.controller) {
       navigator.serviceWorker.ready.then(reg => reg.showNotification(title, options)).catch(() => {});
     } else {
@@ -2638,7 +2967,7 @@ class App {
     }
   }
 
-  setupShortcuts() {
+  setupShortcuts(): void {
     document.addEventListener('keydown', (e) => {
       // Alt + 1–9 opens that shortcut, from anywhere on the page
       if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-9]$/.test(e.code) && !document.querySelector('.overlay.open')) {
@@ -2650,7 +2979,8 @@ class App {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest('input, textarea, select, [contenteditable]')) return;
       if (document.querySelector('.overlay.open')) return;
       if (e.key === '/') {
         e.preventDefault();
@@ -2666,7 +2996,7 @@ class App {
       if (e.repeat) return;
       const key = e.key.toLowerCase();
       if (e.code === 'Space') {
-        if (e.target.closest?.('button, a')) return; // let the focused control handle it
+        if (target?.closest('button, a')) return; // let the focused control handle it
         e.preventDefault();
         this.timer.toggle();
       } else if (key === 'r') {
@@ -2683,7 +3013,7 @@ class App {
     });
   }
 
-  registerServiceWorker() {
+  registerServiceWorker(): void {
     if (!('serviceWorker' in navigator)) return;
     if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
     navigator.serviceWorker.register('/sw.js').catch(() => {});

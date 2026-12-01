@@ -5,6 +5,61 @@
  * each photo's colours. Everything else is static.
  */
 
+/** Variables from wrangler.jsonc */
+interface Env {
+  BING_MARKET?: string;
+}
+
+/** One picture in the list the page reads (the page checks the same shape in app.ts) */
+interface Picture {
+  id: string;
+  date: string | null;
+  title: string;
+  caption: string;
+  credit: string;
+  link: string | null;
+  src: { thumb: string; sd: string; hd: string; portrait: string };
+}
+
+/** Upstream requests left while building NASA's list */
+interface Budget {
+  left: number;
+}
+
+/** Where the image proxy may follow a redirect to; null: nowhere */
+type RedirectTarget = (url: URL) => string | null;
+
+/** A picture source: lists recent pictures and maps an image request to its upstream URL */
+interface Source {
+  list(env: Env): Promise<Picture[]>;
+  image(params: URLSearchParams): string | null;
+  redirectTarget: RedirectTarget;
+}
+
+/** Bing's HPImageArchive.aspx answer, as far as it is read */
+interface BingImage {
+  urlbase?: unknown;
+  startdate?: unknown;
+  title?: unknown;
+  copyright?: unknown;
+  copyrightlink?: unknown;
+}
+
+/** One entry of NASA's apod-basic feed, as far as it is read */
+interface ApodEntry {
+  date?: unknown;
+  hdurl?: unknown;
+  url?: unknown;
+  permalink?: unknown;
+  basic_html_url?: unknown;
+  credit?: unknown;
+  copyright?: unknown;
+  media_type?: unknown;
+  explanation?: unknown;
+  title?: unknown;
+  post_id?: unknown;
+}
+
 const CONFIG = {
   LIST_TTL_S: 1800,          // photos change once a day; check every half hour
   IMAGE_TTL_S: 7 * 86400,    // image URLs never change content
@@ -24,10 +79,10 @@ const CONFIG = {
   IMAGE_TYPE: /^image\/(jpeg|png|webp|gif|avif)\b/i, // formats every browser can show
   USER_AGENT: "0bsidian/1.0 (+https://lokeshtewari.uk)",
   MAX_REDIRECTS: 3, // image proxy: hops followed, each checked against the source's hosts
-};
+} as const;
 
 class HttpUtils {
-  static jsonResponse(body, status = 200, extraHeaders = {}) {
+  static jsonResponse(body: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
     const headers = new Headers({
       "Content-Type": "application/json",
       "X-Content-Type-Options": "nosniff",
@@ -39,7 +94,7 @@ class HttpUtils {
   }
 
   // Serve from the edge cache, or build the response and cache it
-  static async cached(request, ctx, build) {
+  static async cached(request: Request, ctx: ExecutionContext, build: () => Promise<Response>): Promise<Response> {
     const cache = caches.default;
     const key = new Request(request.url); // GET key, so HEAD requests share the entry
     const hit = await cache.match(key);
@@ -51,8 +106,8 @@ class HttpUtils {
 
   // Redirects are followed one hop at a time, and only to addresses the source allows,
   // so a redirect on an allowed host can't make this site serve a picture from elsewhere
-  static async proxyImage(url, redirectTarget) {
-    let upstream;
+  static async proxyImage(url: string, redirectTarget: RedirectTarget): Promise<Response> {
+    let upstream: Response | undefined;
     let next = url;
     for (let hop = 0; hop <= CONFIG.MAX_REDIRECTS; hop++) {
       upstream = await fetch(next, {
@@ -61,11 +116,13 @@ class HttpUtils {
       });
       if (upstream.status < 300 || upstream.status >= 400) break;
       const location = upstream.headers.get("location");
-      let target = null;
+      let target: string | null = null;
       try { target = location ? redirectTarget(new URL(location, next)) : null; } catch {}
       if (!target) return HttpUtils.jsonResponse({ error: "Photo not found" }, 404);
       next = target;
     }
+    // The loop runs at least once, so there is always an answer
+    if (!upstream) return HttpUtils.jsonResponse({ error: "Photo not found" }, 404);
     const type = upstream.headers.get("content-type") || "";
     if (!upstream.ok || !CONFIG.IMAGE_TYPE.test(type)) {
       return HttpUtils.jsonResponse({ error: "Photo not found" }, 404);
@@ -81,37 +138,38 @@ class HttpUtils {
   }
 }
 
-const imageUrl = (params) => `/api/wallpaper/image?${new URLSearchParams(params)}`;
-const clip = (text, max) => (typeof text === "string" ? text.trim().slice(0, max) : "");
+const imageUrl = (params: Record<string, string>): string => `/api/wallpaper/image?${new URLSearchParams(params)}`;
+const clip = (text: unknown, max: number): string => (typeof text === "string" ? text.trim().slice(0, max) : "");
 
 class Bing {
-  static market(env) {
+  static market(env: Env): string {
     const mkt = env?.BING_MARKET;
     return typeof mkt === "string" && /^[a-z]{2}-[A-Z]{2}$/.test(mkt) ? mkt : CONFIG.BING_DEFAULT_MARKET;
   }
 
   // "Some place, Some country (© Photographer/Agency)" → caption and credit
-  static splitCopyright(text) {
+  static splitCopyright(text: string): { caption: string; credit: string } {
     const match = /^(.*?)\s*\((©[^)]*)\)\s*$/.exec(text || "");
     return match ? { caption: match[1], credit: match[2] } : { caption: text || "", credit: "" };
   }
 
-  static async list(env) {
+  static async list(env: Env): Promise<Picture[]> {
     const url = `${CONFIG.BING_ORIGIN}/HPImageArchive.aspx?format=js&idx=0&n=${CONFIG.BING_DAYS}&mkt=${Bing.market(env)}`;
     const res = await fetch(url, { headers: { "Accept": "application/json" } });
     if (!res.ok) throw new Error(`Bing ${res.status}`);
-    const data = await res.json();
-    return (Array.isArray(data?.images) ? data.images : []).map(Bing.parse).filter(Boolean);
+    const data = await res.json<{ images?: unknown } | null>();
+    const images: BingImage[] = Array.isArray(data?.images) ? data.images : [];
+    return images.map(Bing.parse).filter((p): p is Picture => p !== null);
   }
 
-  static parse(img) {
-    const query = (img?.urlbase || "").split("?")[1] || "";
+  static parse(img: BingImage | null | undefined): Picture | null {
+    const query = String(img?.urlbase || "").split("?")[1] || "";
     const id = new URLSearchParams(query).get("id");
-    if (!id || !CONFIG.BING_ID.test(id)) return null;
-    const src = (res) => imageUrl({ source: "bing", id, res });
+    if (!img || !id || !CONFIG.BING_ID.test(id)) return null;
+    const src = (res: string): string => imageUrl({ source: "bing", id, res });
     return {
       id: `bing:${id}`,
-      date: /^\d{8}$/.test(img.startdate || "") ? img.startdate : null,
+      date: typeof img.startdate === "string" && /^\d{8}$/.test(img.startdate) ? img.startdate : null,
       title: clip(img.title, 200),
       ...Bing.splitCopyright(clip(img.copyright, 400)),
       link: typeof img.copyrightlink === "string" && img.copyrightlink.startsWith(`${CONFIG.BING_ORIGIN}/`) ? img.copyrightlink : null,
@@ -119,29 +177,29 @@ class Bing {
     };
   }
 
-  static image(params) {
+  static image(params: URLSearchParams): string | null {
     const id = params.get("id") || "";
     const res = params.get("res") || "1920x1080";
-    if (!CONFIG.BING_ID.test(id) || !CONFIG.BING_RESOLUTIONS.includes(res)) return null;
+    if (!CONFIG.BING_ID.test(id) || !(CONFIG.BING_RESOLUTIONS as readonly string[]).includes(res)) return null;
     return `${CONFIG.BING_ORIGIN}/th?id=${id}_${res}.jpg`;
   }
 
   // Where the image proxy may follow a redirect to (null: nowhere)
-  static redirectTarget(url) {
+  static redirectTarget(url: URL): string | null {
     return url.origin === CONFIG.BING_ORIGIN && !url.username && !url.password ? url.href : null;
   }
 }
 
 class Apod {
   // The feed's text fields are HTML; reduce them to plain text
-  static text(html, max) {
+  static text(html: unknown, max: number): string {
     if (typeof html !== "string") return "";
-    const named = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", ndash: "–", mdash: "—", hellip: "…" };
+    const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", ndash: "–", mdash: "—", hellip: "…" };
     return html
       .replace(/<[^>]*>/g, " ")
-      .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-      .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
-      .replace(/&([a-z]+);/gi, (m, n) => named[n.toLowerCase()] ?? m)
+      .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
+      .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
+      .replace(/&([a-z]+);/gi, (m, n: string) => named[n.toLowerCase()] ?? m)
       .replace(/\s+/g, " ")
       .replace(/\s+([,.;:!?])/g, "$1")
       .trim()
@@ -149,7 +207,7 @@ class Apod {
   }
 
   // The first sentence of NASA's explanation, as a caption
-  static firstSentence(text) {
+  static firstSentence(text: string): string {
     const match = /^(.{20,220}?[.?!])(\s|$)/.exec(text);
     if (match) return match[1];
     return text.length > 180 ? `${text.slice(0, 180).replace(/\s+\S*$/, "")}…` : text;
@@ -157,9 +215,9 @@ class Apod {
 
   // Only images on NASA's own hosts are passed through; the proxy also checks the
   // response really is an image
-  static imageSource(raw) {
+  static imageSource(raw: unknown): string | null {
     if (typeof raw !== "string" || raw.length > 500) return null;
-    let url;
+    let url: URL;
     try { url = new URL(raw.replace(/^http:/, "https:")); } catch { return null; }
     if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
     if (!CONFIG.APOD_IMAGE_HOST.test(url.hostname)) return null;
@@ -170,28 +228,28 @@ class Apod {
   }
 
   // "2026-10-29…" → "20261029"
-  static day(d) {
+  static day(d: ApodEntry | null | undefined): string | null {
     const ymd = /(\d{4})-(\d{2})-(\d{2})/.exec(String(d?.date || ""));
     return ymd ? `${ymd[1]}${ymd[2]}${ymd[3]}` : null;
   }
 
-  static async list() {
+  static async list(): Promise<Picture[]> {
     const res = await fetch(CONFIG.APOD_API, {
       headers: { "Accept": "application/json", "User-Agent": CONFIG.USER_AGENT },
     });
     if (!res.ok) throw new Error(`APOD ${res.status}`);
-    const data = await res.json();
+    const data = await res.json<unknown>();
     const entries = (Array.isArray(data) ? data : [])
-      .filter(d => d && typeof d === "object")
+      .filter((d): d is ApodEntry => !!d && typeof d === "object")
       .sort((a, b) => (Apod.day(b) || "").localeCompare(Apod.day(a) || ""))
       .slice(0, CONFIG.APOD_DAYS);
-    const budget = { left: CONFIG.APOD_PROBES };
+    const budget: Budget = { left: CONFIG.APOD_PROBES };
     const images = await Promise.all(entries.map(d => Apod.parse(d, budget)));
-    return images.filter(Boolean).slice(0, CONFIG.APOD_LISTED);
+    return images.filter((p): p is Picture => p !== null).slice(0, CONFIG.APOD_LISTED);
   }
 
   // A request to NASA while building the list, or null once the budget is spent
-  static async upstream(url, budget, init) {
+  static async upstream(url: string, budget: Budget, init: RequestInit & { headers: Record<string, string> }): Promise<Response | null> {
     if (budget.left-- <= 0) return null;
     try {
       return await fetch(url, { ...init, headers: { "User-Agent": CONFIG.USER_AGENT, ...init.headers } });
@@ -201,13 +259,13 @@ class Apod {
   }
 
   // Whether the URL really answers with a picture a browser can show
-  static async isImage(url, budget) {
+  static async isImage(url: string, budget: Budget): Promise<boolean> {
     const res = await Apod.upstream(url, budget, { method: "HEAD", headers: { "Accept": "image/*" } });
     return !!res?.ok && CONFIG.IMAGE_TYPE.test(res.headers.get("content-type") || "");
   }
 
   // The picture on the day's classic page: <a href="image/2610/Name.jpg"><img src="image/2610/Name_1024.jpg">
-  static async pageImage(compact, budget) {
+  static async pageImage(compact: string, budget: Budget): Promise<string | null> {
     const res = await Apod.upstream(`${CONFIG.APOD_PAGE}ap${compact.slice(2)}.html`, budget, { headers: { "Accept": "text/html" } });
     if (!res?.ok) return null;
     const html = await res.text().catch(() => "");
@@ -221,8 +279,8 @@ class Apod {
   // hdurl is the full image (a still frame on video days) and url is usually the article.
   // The feed sometimes gives a page, a logo placeholder or a missing file instead, so each
   // one is checked, then the day's page on apod.nasa.gov is tried.
-  static async findImage(d, compact, budget) {
-    const candidates = [...new Set([Apod.imageSource(d.hdurl), Apod.imageSource(d.url)].filter(Boolean))];
+  static async findImage(d: ApodEntry, compact: string | null, budget: Budget): Promise<string | null> {
+    const candidates = [...new Set([Apod.imageSource(d.hdurl), Apod.imageSource(d.url)].filter((u): u is string => !!u))];
     for (const url of candidates) {
       if (await Apod.isImage(url, budget)) return url;
     }
@@ -232,8 +290,8 @@ class Apod {
 
   // NASA's image host resizes on request ("…/dynamicimage/…?w=&h="). Ask for the size the
   // page needs, never larger than the original (the host would scale it up).
-  static sized(image, max) {
-    let url;
+  static sized(image: string, max: number): string {
+    let url: URL;
     try { url = new URL(image); } catch { return image; }
     if (url.hostname !== "assets.science.nasa.gov" || !url.pathname.startsWith("/dynamicimage/")) return image;
     const w = Number(url.searchParams.get("w")) || 0;
@@ -253,12 +311,12 @@ class Apod {
     return url.toString();
   }
 
-  static async parse(d, budget) {
+  static async parse(d: ApodEntry, budget: Budget): Promise<Picture | null> {
     const compact = Apod.day(d);
     const image = await Apod.findImage(d, compact, budget);
     if (!image) return null;
-    const src = (max) => imageUrl({ source: "apod", u: Apod.sized(image, max) });
-    const link = [d.permalink, d.url, d.basic_html_url].find(l => typeof l === "string" && /^https:\/\/([a-z0-9-]+\.)*nasa\.gov\//i.test(l))
+    const src = (max: number): string => imageUrl({ source: "apod", u: Apod.sized(image, max) });
+    const link = [d.permalink, d.url, d.basic_html_url].find((l): l is string => typeof l === "string" && /^https:\/\/([a-z0-9-]+\.)*nasa\.gov\//i.test(l))
       || (compact ? `https://apod.nasa.gov/apod/ap${compact.slice(2)}.html` : "https://apod.nasa.gov/apod/");
     const credit = Apod.text(d.credit, 160).replace(/^(image\s+)?credits?(\s*(and|&)\s*copyright)?\s*:\s*/i, "");
     const holder = Apod.text(d.copyright, 120);
@@ -277,21 +335,25 @@ class Apod {
     };
   }
 
-  static image(params) {
+  static image(params: URLSearchParams): string | null {
     return Apod.imageSource(params.get("u") || "");
   }
 
   // Where the image proxy may follow a redirect to: the same NASA hosts it accepts, over https
-  static redirectTarget(url) {
+  static redirectTarget(url: URL): string | null {
     return Apod.imageSource(url.href);
   }
 }
 
-const SOURCES = { apod: Apod, bing: Bing };
+const SOURCES: Record<"apod" | "bing", Source> = { apod: Apod, bing: Bing };
+
+// Only the sources above; any other name (including inherited ones like "toString") is unknown
+const sourceNamed = (name: string | null): Source | undefined =>
+  name !== null && Object.hasOwn(SOURCES, name) ? SOURCES[name as keyof typeof SOURCES] : undefined;
 
 class ApiController {
-  static async handleWallpaperList(request, env, ctx) {
-    const source = SOURCES[new URL(request.url).searchParams.get("source") || "apod"];
+  static async handleWallpaperList(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const source = sourceNamed(new URL(request.url).searchParams.get("source") || "apod");
     if (!source) return HttpUtils.jsonResponse({ error: "Unknown source" }, 400);
     return HttpUtils.cached(request, ctx, async () => {
       try {
@@ -304,11 +366,11 @@ class ApiController {
     });
   }
 
-  static async handleWallpaperImage(request, env, ctx) {
+  static async handleWallpaperImage(request: Request, ctx: ExecutionContext): Promise<Response> {
     const params = new URL(request.url).searchParams;
-    const source = SOURCES[params.get("source")];
+    const source = sourceNamed(params.get("source"));
     const upstream = source?.image(params);
-    if (!upstream) return HttpUtils.jsonResponse({ error: "Unknown photo" }, 400);
+    if (!source || !upstream) return HttpUtils.jsonResponse({ error: "Unknown photo" }, 400);
     return HttpUtils.cached(request, ctx, async () => {
       try {
         return await HttpUtils.proxyImage(upstream, (url) => source.redirectTarget(url));
@@ -321,7 +383,7 @@ class ApiController {
 
 // Main Request Router
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env, ctx): Promise<Response> {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return HttpUtils.jsonResponse({ error: "Method not allowed" }, 405, { "Allow": "GET, HEAD" });
     }
@@ -330,9 +392,9 @@ export default {
       case "/api/wallpaper":
         return ApiController.handleWallpaperList(request, env, ctx);
       case "/api/wallpaper/image":
-        return ApiController.handleWallpaperImage(request, env, ctx);
+        return ApiController.handleWallpaperImage(request, ctx);
       default:
         return HttpUtils.jsonResponse({ error: "Not found" }, 404);
     }
   },
-};
+} satisfies ExportedHandler<Env>;
