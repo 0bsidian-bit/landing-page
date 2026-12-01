@@ -93,10 +93,13 @@ class HttpUtils {
     return new Response(JSON.stringify(body), { status, headers });
   }
 
-  // Serve from the edge cache, or build the response and cache it
-  static async cached(request: Request, ctx: ExecutionContext, build: () => Promise<Response>): Promise<Response> {
+  // Serve from the edge cache, or build the response and cache it. The key holds only the
+  // parameters the response depends on, so extra query strings can't force upstream fetches.
+  static async cached(request: Request, ctx: ExecutionContext, params: Record<string, string>, build: () => Promise<Response>): Promise<Response> {
     const cache = caches.default;
-    const key = new Request(request.url); // GET key, so HEAD requests share the entry
+    const url = new URL(request.url);
+    url.search = new URLSearchParams(params).toString();
+    const key = new Request(url.href); // GET key, so HEAD requests share the entry
     const hit = await cache.match(key);
     if (hit) return hit;
     const response = await build();
@@ -197,13 +200,18 @@ class Apod {
     const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", ndash: "–", mdash: "—", hellip: "…" };
     return html
       .replace(/<[^>]*>/g, " ")
-      .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
-      .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
+      .replace(/&#x([0-9a-f]{1,6});/gi, (_, h: string) => Apod.char(parseInt(h, 16)))
+      .replace(/&#(\d{1,7});/g, (_, d: string) => Apod.char(Number(d)))
       .replace(/&([a-z]+);/gi, (m, n: string) => named[n.toLowerCase()] ?? m)
       .replace(/\s+/g, " ")
       .replace(/\s+([,.;:!?])/g, "$1")
       .trim()
       .slice(0, max);
+  }
+
+  // A numeric character reference; an out-of-range one becomes a space instead of throwing
+  static char(code: number): string {
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : " ";
   }
 
   // The first sentence of NASA's explanation, as a caption
@@ -353,9 +361,12 @@ const sourceNamed = (name: string | null): Source | undefined =>
 
 class ApiController {
   static async handleWallpaperList(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const source = sourceNamed(new URL(request.url).searchParams.get("source") || "apod");
+    const params = new URL(request.url).searchParams;
+    const name = params.get("source") || "apod";
+    const source = sourceNamed(name);
     if (!source) return HttpUtils.jsonResponse({ error: "Unknown source" }, 400);
-    return HttpUtils.cached(request, ctx, async () => {
+    // The page's ?v= only busts browser caches; edge-cached lists expire within LIST_TTL_S
+    return HttpUtils.cached(request, ctx, { source: name }, async () => {
       try {
         const images = await source.list(env);
         if (images.length === 0) return HttpUtils.jsonResponse({ error: "No photos" }, 502);
@@ -368,10 +379,11 @@ class ApiController {
 
   static async handleWallpaperImage(request: Request, ctx: ExecutionContext): Promise<Response> {
     const params = new URL(request.url).searchParams;
-    const source = sourceNamed(params.get("source"));
+    const name = params.get("source");
+    const source = sourceNamed(name);
     const upstream = source?.image(params);
-    if (!source || !upstream) return HttpUtils.jsonResponse({ error: "Unknown photo" }, 400);
-    return HttpUtils.cached(request, ctx, async () => {
+    if (!name || !source || !upstream) return HttpUtils.jsonResponse({ error: "Unknown photo" }, 400);
+    return HttpUtils.cached(request, ctx, { source: name, upstream }, async () => {
       try {
         return await HttpUtils.proxyImage(upstream, (url) => source.redirectTarget(url));
       } catch {
