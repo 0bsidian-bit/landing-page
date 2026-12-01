@@ -3,16 +3,16 @@
 # The Rust version is pinned in rust-toolchain.toml; rustup installs it on first use.
 set -euo pipefail
 
-export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:$PATH"
 WORKER_BUILD_VERSION=0.9.0
 
-if ! command -v cargo >/dev/null 2>&1; then
-  if [ -z "${WORKERS_CI:-}" ]; then
-    echo "The worker is written in Rust: install rustup from https://rustup.rs, then build again." >&2
-    exit 1
-  fi
-  # Workers Builds' image has no Rust: install rustup there (later builds may reuse it)
-  if [ ! -f "$HOME/.cargo/env" ]; then
+if [ -n "${WORKERS_CI:-}" ]; then
+  # Workers Builds' image has no Rust, and its build cache keeps only npm's cache folder.
+  # Rust, worker-build and the compiled dependencies live inside that folder, so later
+  # builds reuse them instead of downloading and compiling everything again.
+  rust_cache="$(npm config get cache)/_rust"
+  export RUSTUP_HOME="$rust_cache/rustup" CARGO_HOME="$rust_cache/cargo" CARGO_TARGET_DIR="$rust_cache/target"
+  export PATH="$CARGO_HOME/bin:$PATH"
+  if [ ! -x "$CARGO_HOME/bin/rustup" ]; then
     init="$(mktemp -d)/rustup-init" # rustup-init reads its own file name
     curl --proto '=https' --tlsv1.2 -sSfL -o "$init" \
       "https://static.rust-lang.org/rustup/dist/$(uname -m)-unknown-linux-gnu/rustup-init"
@@ -20,10 +20,15 @@ if ! command -v cargo >/dev/null 2>&1; then
     "$init" -y --profile minimal --default-toolchain none --no-modify-path
     rm -rf "$(dirname "$init")"
   fi
-  . "$HOME/.cargo/env"
+else
+  export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:$PATH"
+  if ! command -v cargo >/dev/null 2>&1; then
+    echo "The worker is written in Rust: install rustup from https://rustup.rs, then build again." >&2
+    exit 1
+  fi
 fi
 
 if [ "$(worker-build --version 2>/dev/null)" != "$WORKER_BUILD_VERSION" ]; then
   cargo install --quiet --locked worker-build --version "$WORKER_BUILD_VERSION"
 fi
-worker-build --release
+time worker-build --release
