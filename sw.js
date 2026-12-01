@@ -1,9 +1,9 @@
-const CACHE = '0bsidian-v13';
+const CACHE = '0bsidian-v14';
 // Exact URLs, query strings included, so a new ?v= in index.html fetches fresh copies
 const SHELL = [
   '/',
   '/styles.css?v=20',
-  '/app.js?v=15',
+  '/app.js?v=16',
   '/boot.js?v=1',
   '/favicon.svg',
   '/manifest.webmanifest',

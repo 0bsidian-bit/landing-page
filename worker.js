@@ -38,10 +38,13 @@ class HttpUtils {
     return new Response(JSON.stringify(body), { status, headers });
   }
 
-  // Serve from the edge cache, or build the response and cache it
-  static async cached(request, ctx, build) {
+  // Serve from the edge cache, or build the response and cache it. The key holds only the
+  // parameters the response depends on, so extra query strings can't force upstream fetches.
+  static async cached(request, ctx, params, build) {
     const cache = caches.default;
-    const key = new Request(request.url); // GET key, so HEAD requests share the entry
+    const url = new URL(request.url);
+    url.search = new URLSearchParams(params).toString();
+    const key = new Request(url.href); // GET key, so HEAD requests share the entry
     const hit = await cache.match(key);
     if (hit) return hit;
     const response = await build();
@@ -139,13 +142,18 @@ class Apod {
     const named = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", ndash: "–", mdash: "—", hellip: "…" };
     return html
       .replace(/<[^>]*>/g, " ")
-      .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-      .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+      .replace(/&#x([0-9a-f]{1,6});/gi, (_, h) => Apod.char(parseInt(h, 16)))
+      .replace(/&#(\d{1,7});/g, (_, d) => Apod.char(Number(d)))
       .replace(/&([a-z]+);/gi, (m, n) => named[n.toLowerCase()] ?? m)
       .replace(/\s+/g, " ")
       .replace(/\s+([,.;:!?])/g, "$1")
       .trim()
       .slice(0, max);
+  }
+
+  // A numeric character reference; an out-of-range one becomes a space instead of throwing
+  static char(code) {
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : " ";
   }
 
   // The first sentence of NASA's explanation, as a caption
@@ -291,9 +299,12 @@ const SOURCES = { apod: Apod, bing: Bing };
 
 class ApiController {
   static async handleWallpaperList(request, env, ctx) {
-    const source = SOURCES[new URL(request.url).searchParams.get("source") || "apod"];
+    const params = new URL(request.url).searchParams;
+    const name = params.get("source") || "apod";
+    const source = Object.hasOwn(SOURCES, name) ? SOURCES[name] : null;
     if (!source) return HttpUtils.jsonResponse({ error: "Unknown source" }, 400);
-    return HttpUtils.cached(request, ctx, async () => {
+    // The page's ?v= only busts browser caches; edge-cached lists expire within LIST_TTL_S
+    return HttpUtils.cached(request, ctx, { source: name }, async () => {
       try {
         const images = await source.list(env);
         if (images.length === 0) return HttpUtils.jsonResponse({ error: "No photos" }, 502);
@@ -306,10 +317,11 @@ class ApiController {
 
   static async handleWallpaperImage(request, env, ctx) {
     const params = new URL(request.url).searchParams;
-    const source = SOURCES[params.get("source")];
+    const name = params.get("source");
+    const source = Object.hasOwn(SOURCES, name) ? SOURCES[name] : null;
     const upstream = source?.image(params);
     if (!upstream) return HttpUtils.jsonResponse({ error: "Unknown photo" }, 400);
-    return HttpUtils.cached(request, ctx, async () => {
+    return HttpUtils.cached(request, ctx, { source: name, upstream }, async () => {
       try {
         return await HttpUtils.proxyImage(upstream, (url) => source.redirectTarget(url));
       } catch {
