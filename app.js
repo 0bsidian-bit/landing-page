@@ -1878,8 +1878,10 @@ class Wallpaper {
         : `${this.scenery.scene.caption} Painted in your browser.`;
     }
     if (captionLink) {
-      captionLink.hidden = !img?.link;
-      if (img?.link) captionLink.href = img.link;
+      // Only ever a web address, even if the picture list were tampered with
+      const link = typeof img?.link === 'string' && /^https:\/\//i.test(img.link) ? img.link : null;
+      captionLink.hidden = !link;
+      if (link) captionLink.href = link;
     }
   }
 
