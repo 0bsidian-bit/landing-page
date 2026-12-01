@@ -23,6 +23,7 @@ const CONFIG = {
   APOD_PROBES: 36,  // upstream requests allowed while looking them up (Workers cap subrequests at 50)
   IMAGE_TYPE: /^image\/(jpeg|png|webp|gif|avif)\b/i, // formats every browser can show
   USER_AGENT: "0bsidian/1.0 (+https://lokeshtewari.uk)",
+  MAX_REDIRECTS: 3, // image proxy: hops followed, each checked against the source's hosts
 };
 
 class HttpUtils {
@@ -48,8 +49,23 @@ class HttpUtils {
     return response;
   }
 
-  static async proxyImage(url) {
-    const upstream = await fetch(url, { headers: { "Accept": "image/*", "User-Agent": CONFIG.USER_AGENT } });
+  // Redirects are followed one hop at a time, and only to addresses the source allows,
+  // so a redirect on an allowed host can't make this site serve a picture from elsewhere
+  static async proxyImage(url, redirectTarget) {
+    let upstream;
+    let next = url;
+    for (let hop = 0; hop <= CONFIG.MAX_REDIRECTS; hop++) {
+      upstream = await fetch(next, {
+        redirect: "manual",
+        headers: { "Accept": "image/*", "User-Agent": CONFIG.USER_AGENT },
+      });
+      if (upstream.status < 300 || upstream.status >= 400) break;
+      const location = upstream.headers.get("location");
+      let target = null;
+      try { target = location ? redirectTarget(new URL(location, next)) : null; } catch {}
+      if (!target) return HttpUtils.jsonResponse({ error: "Photo not found" }, 404);
+      next = target;
+    }
     const type = upstream.headers.get("content-type") || "";
     if (!upstream.ok || !CONFIG.IMAGE_TYPE.test(type)) {
       return HttpUtils.jsonResponse({ error: "Photo not found" }, 404);
@@ -108,6 +124,11 @@ class Bing {
     const res = params.get("res") || "1920x1080";
     if (!CONFIG.BING_ID.test(id) || !CONFIG.BING_RESOLUTIONS.includes(res)) return null;
     return `${CONFIG.BING_ORIGIN}/th?id=${id}_${res}.jpg`;
+  }
+
+  // Where the image proxy may follow a redirect to (null: nowhere)
+  static redirectTarget(url) {
+    return url.origin === CONFIG.BING_ORIGIN && !url.username && !url.password ? url.href : null;
   }
 }
 
@@ -259,6 +280,11 @@ class Apod {
   static image(params) {
     return Apod.imageSource(params.get("u") || "");
   }
+
+  // Where the image proxy may follow a redirect to: the same NASA hosts it accepts, over https
+  static redirectTarget(url) {
+    return Apod.imageSource(url.href);
+  }
 }
 
 const SOURCES = { apod: Apod, bing: Bing };
@@ -285,7 +311,7 @@ class ApiController {
     if (!upstream) return HttpUtils.jsonResponse({ error: "Unknown photo" }, 400);
     return HttpUtils.cached(request, ctx, async () => {
       try {
-        return await HttpUtils.proxyImage(upstream);
+        return await HttpUtils.proxyImage(upstream, (url) => source.redirectTarget(url));
       } catch {
         return HttpUtils.jsonResponse({ error: "Photo service unavailable" }, 502);
       }
