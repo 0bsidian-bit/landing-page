@@ -1,10 +1,13 @@
-const CACHE = '0bsidian-v14';
+// The service worker's own global scope (the WebWorker lib types `self` as a plain worker)
+declare const self: ServiceWorkerGlobalScope;
+
+const CACHE = '0bsidian-v15';
 // Exact URLs, query strings included, so a new ?v= in index.html fetches fresh copies
-const SHELL = [
+const SHELL: readonly string[] = [
   '/',
   '/styles.css?v=20',
-  '/app.js?v=16',
-  '/boot.js?v=1',
+  '/app.js?v=17',
+  '/boot.js?v=2',
   '/favicon.svg',
   '/manifest.webmanifest',
   '/fonts/bodoni-moda.woff2',
@@ -36,7 +39,7 @@ self.addEventListener('fetch', e => {
   // Network-first for pages; offline, the saved copy of the homepage
   if (e.request.mode === 'navigate') {
     e.respondWith(
-      fetch(e.request).catch(() => caches.match('/'))
+      fetch(e.request).catch(() => caches.match('/').then(cached => cached || Response.error()))
     );
     return;
   }

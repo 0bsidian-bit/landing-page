@@ -1,7 +1,13 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "landing-page",
-  "main": "worker.js",
+  "main": "src/worker/worker.ts",
+  // Type-checks everything and writes app.js, boot.js and sw.js from src/ before every
+  // `wrangler dev` and `wrangler deploy` (Workers Builds runs `wrangler deploy` too)
+  "build": {
+    "command": "npm run build",
+    "watch_dir": "src"
+  },
   "compatibility_date": "2026-04-10",
   "observability": {
     "enabled": true
