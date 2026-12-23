@@ -2675,6 +2675,7 @@ class Home {
       a.href = link.url;
       a.rel = 'noopener';
       a.textContent = link.name;
+      a.dataset.initial = link.name.trim().charAt(0).toUpperCase(); // the tile's monogram
       a.title = i < 9 ? `${link.url} (Alt+${i + 1})` : link.url;
       const del = document.createElement('button');
       del.className = 'delete-btn';
@@ -2692,7 +2693,7 @@ class Home {
       const li = document.createElement('li');
       const add = document.createElement('button');
       add.className = 'shortcut-add';
-      add.textContent = this.prefs.links.length ? '+ add' : '+ add a shortcut';
+      add.textContent = this.prefs.links.length ? 'Add' : 'Add a shortcut';
       add.addEventListener('click', () => this.openLinkForm());
       li.appendChild(add);
       items.push(li);
