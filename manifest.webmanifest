@@ -1,7 +1,7 @@
 {
   "name": "0bsidian",
   "short_name": "0bsidian",
-  "description": "A pomodoro timer set on a new space picture every day.",
+  "description": "A search homepage set on a new space picture every day.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0b0a0e",
