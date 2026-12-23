@@ -31,9 +31,9 @@
 <meta name="apple-mobile-web-app-title" content="0bsidian">
 <link rel="preload" href="/fonts/bodoni-moda.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/styles.css?v=23">
+<link rel="stylesheet" href="/styles.css?v=24">
 <script src="/boot.js?v=2"></script>
-<script src="/app.js?v=21" defer></script>
+<script src="/app.js?v=22" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -79,9 +79,9 @@
         <span class="brand-name">0bsidian</span>
       </a>
       <nav class="index" aria-label="Tools">
-        <button class="index-link" id="dashBtn" title="Private dashboard (needs Tailscale)">login</button>
-        <button class="index-link" id="backgroundBtn" aria-expanded="false" title="Picture of the day">picture</button>
-        <button class="index-link" id="settingsBtn" aria-expanded="false" title="Settings">settings</button>
+        <button class="index-link" id="dashBtn" title="Private dashboard (needs Tailscale)">Log in</button>
+        <button class="index-link" id="backgroundBtn" aria-expanded="false" title="Picture of the day">Picture</button>
+        <button class="index-link" id="settingsBtn" aria-expanded="false" title="Settings">Settings</button>
       </nav>
     </header>
 
@@ -90,7 +90,7 @@
         <div class="search-wrap">
         <form class="search" id="searchForm" role="search" autocomplete="off">
           <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
-          <input type="search" id="searchInput" role="combobox" aria-autocomplete="list" aria-controls="suggestList" aria-expanded="false" placeholder="Search, or type an address" spellcheck="false" enterkeyhint="search" aria-label="Search the web">
+          <input type="search" id="searchInput" role="combobox" aria-autocomplete="list" aria-controls="suggestList" aria-expanded="false" placeholder="Search or type a URL" spellcheck="false" enterkeyhint="search" aria-label="Search the web">
           <label class="engine" title="Search with">
             <span class="engine-name" id="engineName">Google</span>
             <select id="searchEngine" aria-label="Search engine"></select>
@@ -103,10 +103,10 @@
         </div>
         <ul class="shortcuts-row" id="shortcutList"></ul>
         <form class="shortcut-form" id="shortcutForm" hidden autocomplete="off">
-          <input type="text" id="shortcutName" maxlength="24" placeholder="name" aria-label="Shortcut name">
-          <input type="text" id="shortcutUrl" maxlength="300" placeholder="address, e.g. uworld.com" aria-label="Shortcut address" inputmode="url">
-          <button type="submit" class="ctl">save</button>
-          <button type="button" class="ctl" id="shortcutCancel">cancel</button>
+          <input type="text" id="shortcutName" maxlength="24" placeholder="Name" aria-label="Shortcut name">
+          <input type="text" id="shortcutUrl" maxlength="300" placeholder="Address, e.g. uworld.com" aria-label="Shortcut address" inputmode="url">
+          <button type="submit" class="btn btn--primary">Save</button>
+          <button type="button" class="btn" id="shortcutCancel">Cancel</button>
         </form>
       </section>
 
@@ -119,8 +119,8 @@
         <p class="caption-title" id="captionTitle">Obsidian</p>
         <p class="caption-text" id="captionText">Built-in scene, painted in your browser.</p>
         <p class="caption-links">
-          <a href="#" id="captionLink" target="_blank" rel="noopener" hidden>about this picture</a>
-          <a href="#" id="aboutLink">about 0bsidian</a>
+          <a href="#" id="captionLink" target="_blank" rel="noopener" hidden>About this picture</a>
+          <a href="#" id="aboutLink">About 0bsidian</a>
         </p>
       </aside>
     </main>
@@ -133,19 +133,19 @@
   <aside class="sheet" id="photoSheet" aria-label="Picture of the day">
     <header class="sheet-head">
       <h2 class="sheet-title">Picture</h2>
-      <button class="sheet-close" data-close aria-label="Close picture">close</button>
+      <button class="sheet-close" data-close aria-label="Close picture">Close</button>
     </header>
     <div class="sheet-scroll">
       <section class="group">
         <fieldset class="source-list" id="wallSource">
-          <legend class="label">picture of the day</legend>
+          <legend class="label">Picture of the day</legend>
           <label class="source-option"><input type="radio" name="wallSource" value="apod"><span class="source-name">Space</span><span class="source-note">NASA's astronomy picture of the day</span></label>
           <label class="source-option"><input type="radio" name="wallSource" value="bing"><span class="source-name">Earth</span><span class="source-note">Bing's photo of the day</span></label>
-          <label class="source-option"><input type="radio" name="wallSource" value="scene"><span class="source-name">Painted</span><span class="source-note">a built-in scene, no photo</span></label>
+          <label class="source-option"><input type="radio" name="wallSource" value="scene"><span class="source-name">Painted</span><span class="source-note">A built-in scene, no photo</span></label>
         </fieldset>
-        <label class="toggle-row" for="wallDark"><span>prefer dark pictures</span><input type="checkbox" id="wallDark" class="switch"></label>
+        <label class="toggle-row" for="wallDark"><span>Prefer dark pictures</span><input type="checkbox" id="wallDark" class="switch"></label>
         <div class="field-row">
-          <label for="wallDim">dim</label>
+          <label for="wallDim">Dim</label>
           <input type="range" class="slider" id="wallDim" min="0" max="70" step="5" value="20">
           <span class="field-val"><span id="wallDimVal">20</span>%</span>
         </div>
@@ -153,7 +153,7 @@
         <div class="thumb-grid" id="wallGrid"></div>
       </section>
       <section class="group">
-        <h3 class="label">built-in scenes</h3>
+        <h3 class="label">Built-in scenes</h3>
         <p class="hint">Shown when the picture of the day is off or can't load. Picking one switches to painted.</p>
         <div class="thumb-grid" id="sceneGrid"></div>
       </section>
@@ -163,45 +163,45 @@
   <aside class="sheet" id="settingsSheet" aria-label="Settings">
     <header class="sheet-head">
       <h2 class="sheet-title">Settings</h2>
-      <button class="sheet-close" data-close aria-label="Close settings">close</button>
+      <button class="sheet-close" data-close aria-label="Close settings">Close</button>
     </header>
     <div class="sheet-scroll">
       <section class="group">
-        <h3 class="label">home</h3>
+        <h3 class="label">Home</h3>
         <label class="toggle-row" for="setClock24"><span>24-hour clock</span><input type="checkbox" id="setClock24" class="switch"></label>
-        <label class="toggle-row" for="setNewTab"><span>open searches in a new tab</span><input type="checkbox" id="setNewTab" class="switch"></label>
+        <label class="toggle-row" for="setNewTab"><span>Open searches in a new tab</span><input type="checkbox" id="setNewTab" class="switch"></label>
         <div class="text-row">
-          <label for="setCountName">count down to</label>
-          <input type="text" id="setCountName" maxlength="24" placeholder="e.g. exam day" autocomplete="off">
+          <label for="setCountName">Count down to</label>
+          <input type="text" id="setCountName" maxlength="24" placeholder="e.g. Exam day" autocomplete="off">
           <input type="date" id="setCountDate" aria-label="Countdown date">
         </div>
       </section>
 
       <section class="group">
-        <h3 class="label">search</h3>
-        <label class="toggle-row" for="setSuggest"><span>suggest as you type</span><input type="checkbox" id="setSuggest" class="switch"></label>
+        <h3 class="label">Search</h3>
+        <label class="toggle-row" for="setSuggest"><span>Suggest as you type</span><input type="checkbox" id="setSuggest" class="switch"></label>
         <p class="hint">What you type is sent through this site to DuckDuckGo before you press Enter, so leave out names and other private details, or turn this off.</p>
-        <label class="toggle-row" for="setRemember"><span>remember recent searches</span><input type="checkbox" id="setRemember" class="switch"></label>
-        <button type="button" class="text-btn" id="recentClearBtn">clear recent searches</button>
+        <label class="toggle-row" for="setRemember"><span>Remember recent searches</span><input type="checkbox" id="setRemember" class="switch"></label>
+        <button type="button" class="text-btn" id="recentClearBtn">Clear recent searches</button>
       </section>
 
       <section class="group">
-        <h3 class="label">your shortcodes</h3>
+        <h3 class="label">Your shortcodes</h3>
         <p class="hint">Search any site from the bar. Put <kbd>%s</kbd> in the address where your words go. Then type <kbd>!code your words</kbd>.</p>
         <ul class="code-list" id="codeList"></ul>
         <form class="code-form" id="codeForm" autocomplete="off">
-          <input type="text" id="codeName" maxlength="13" placeholder="code, e.g. bnf" aria-label="Shortcode" autocapitalize="off">
+          <input type="text" id="codeName" maxlength="13" placeholder="Code, e.g. bnf" aria-label="Shortcode" autocapitalize="off">
           <input type="text" id="codeUrl" maxlength="300" placeholder="bnf.nice.org.uk/search/?q=%s" aria-label="Search address" inputmode="url" autocapitalize="off">
-          <button type="submit" class="btn btn--primary">add</button>
+          <button type="submit" class="btn btn--primary">Add</button>
         </form>
         <p class="hint" id="codeNote" role="status"></p>
       </section>
 
       <section class="group">
-        <h3 class="label">keyboard</h3>
+        <h3 class="label">Keyboard</h3>
         <dl class="shortcuts">
-          <div><dt><kbd>/</kbd></dt><dd>search</dd></div>
-          <div><dt><kbd>Alt 1–9</kbd></dt><dd>open that shortcut</dd></div>
+          <div><dt><kbd>/</kbd></dt><dd>Search</dd></div>
+          <div><dt><kbd>Alt 1–9</kbd></dt><dd>Open that shortcut</dd></div>
         </dl>
         <p class="hint">Just start typing, and use the arrow keys to pick a suggestion. Hold Ctrl or ⌘ when you press Enter to search in a new tab. Start a search with <kbd>!yt</kbd>, <kbd>!w</kbd>, <kbd>!pm</kbd>, <kbd>!g</kbd>, <kbd>!ddg</kbd> or <kbd>!b</kbd> to use YouTube, Wikipedia, PubMed, Google, DuckDuckGo or Bing for that one search.</p>
       </section>
@@ -213,8 +213,8 @@
     <div class="panel panel--narrow">
       <p class="panel-text" id="confirmMsg"></p>
       <div class="panel-actions">
-        <button class="btn" id="confirmCancel">cancel</button>
-        <button class="btn btn--primary" id="confirmYes">yes</button>
+        <button class="btn" id="confirmCancel">Cancel</button>
+        <button class="btn btn--primary" id="confirmYes">Yes</button>
       </div>
     </div>
   </div>
@@ -224,18 +224,18 @@
       <h2 class="panel-title" id="aboutTitle">0bsidian</h2>
       <div class="prose">
         <p>A search homepage set on a new picture every day, from NASA's astronomy archive or Bing. Search the web, get suggestions as you type, keep your shortcuts and add shortcodes for the sites you search most.</p>
-        <h3>privacy</h3>
+        <h3>Privacy</h3>
         <p>Shortcuts, shortcodes, settings and recent searches are saved in this browser. Searches go straight from your browser to the search engine you pick. While suggestions are on, what you type is also passed through this site's server to DuckDuckGo. There's no sign-up, analytics, ads or cookies. Pictures are fetched by this site's server and passed on to you, so your browser never connects to NASA or Microsoft.</p>
-        <h3>made by</h3>
+        <h3>Made by</h3>
         <p><a href="/about">Dr. Lokesh Tewari</a>, a medical doctor. Find Dr. Tewari <a href="https://www.linkedin.com/in/lokesh-tewari777/" target="_blank" rel="noopener me">on LinkedIn</a>, and the code <a href="https://github.com/0bsidian-bit/landing-page" target="_blank" rel="noopener">on GitHub</a>.</p>
       </div>
       <div class="email-row">
-        <span class="label">email</span>
+        <span class="label">Email</span>
         <a class="email-address" id="emailAddress" href="mailto:social@lokeshtewari.uk">social@lokeshtewari.uk</a>
-        <button class="text-btn text-btn--accent" id="copyEmailBtn">copy</button>
+        <button class="text-btn text-btn--accent" id="copyEmailBtn">Copy</button>
       </div>
       <div class="panel-actions">
-        <button class="btn btn--primary" data-close>close</button>
+        <button class="btn btn--primary" data-close>Close</button>
       </div>
     </div>
   </div>

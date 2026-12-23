@@ -147,7 +147,7 @@ const Store = {
   }
 };
 
-function siteConfirm(message: string, { yes = 'yes' }: { yes?: string } = {}): Promise<boolean> {
+function siteConfirm(message: string, { yes = 'Yes' }: { yes?: string } = {}): Promise<boolean> {
   return new Promise(resolve => {
     const overlay = byId('confirmOverlay');
     const msg = byId('confirmMsg');
@@ -1609,6 +1609,21 @@ class Home {
       li.appendChild(add);
       items.push(li);
     }
+    // Only shown on touch screens, where it uncovers the remove buttons
+    if (this.prefs.links.length) {
+      const row = document.createElement('li');
+      row.className = 'shortcut-edit-row';
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'shortcut-edit';
+      const label = () => { edit.textContent = this.list?.classList.contains('is-editing') ? 'Done' : 'Edit shortcuts'; };
+      edit.addEventListener('click', () => { this.list?.classList.toggle('is-editing'); label(); });
+      label();
+      row.appendChild(edit);
+      items.push(row);
+    } else {
+      this.list.classList.remove('is-editing');
+    }
     this.list.replaceChildren(...items);
   }
 
@@ -1634,7 +1649,7 @@ class Home {
     const url = Home.normalizeUrl(this.linkUrl.value);
     if (!url) {
       this.linkUrl.value = '';
-      this.linkUrl.placeholder = 'that address didn’t work, try again';
+      this.linkUrl.placeholder = 'That address didn’t work';
       this.linkUrl.focus();
       return;
     }
@@ -1729,7 +1744,7 @@ class App {
 
   // The dashboard lives on a private network, so say what it needs before leaving
   async openDash(): Promise<void> {
-    if (await siteConfirm('This opens Lokesh\u2019s private dashboard, which only loads over Tailscale. Turn on Tailscale first.', { yes: 'open' })) {
+    if (await siteConfirm('This opens Lokesh\u2019s private dashboard, which only loads over Tailscale. Turn on Tailscale first.', { yes: 'Open' })) {
       window.location.href = DASH_URL;
     }
   }
@@ -1758,7 +1773,7 @@ class App {
     try {
       await navigator.clipboard.writeText(email);
       const label = btn.textContent;
-      btn.textContent = 'copied';
+      btn.textContent = 'Copied';
       setTimeout(() => { btn.textContent = label; }, 1500);
     } catch {
       const range = document.createRange();
