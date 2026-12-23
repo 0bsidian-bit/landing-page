@@ -4,21 +4,21 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>0bsidian · Dr. Lokesh Tewari</title>
-<meta name="description" content="0bsidian, by Dr. Lokesh Tewari: a free search homepage set on a new space picture every day, with suggestions, your own shortcodes and shortcuts.">
+<meta name="description" content="0bsidian, by Dr. Lokesh Tewari: a free search homepage with a new space picture every day.">
 <link rel="canonical" href="https://lokeshtewari.uk/">
 <link rel="author" href="/about">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://lokeshtewari.uk/">
 <meta property="og:site_name" content="lokeshtewari.uk">
 <meta property="og:title" content="0bsidian · Dr. Lokesh Tewari">
-<meta property="og:description" content="A free search homepage set on a new space picture every day, by Dr. Lokesh Tewari.">
+<meta property="og:description" content="A free search homepage with a new space picture every day, by Dr. Lokesh Tewari.">
 <meta property="og:image" content="https://lokeshtewari.uk/icons/share.jpg?v=3">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="0bsidian, a search homepage">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="0bsidian · Dr. Lokesh Tewari">
-<meta name="twitter:description" content="A free search homepage set on a new space picture every day, by Dr. Lokesh Tewari.">
+<meta name="twitter:description" content="A free search homepage with a new space picture every day, by Dr. Lokesh Tewari.">
 <link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
 <link rel="icon" href="/icons/favicon-32.png?v=2" type="image/png" sizes="32x32">
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" sizes="any">
@@ -33,7 +33,7 @@
 <link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css?v=26">
 <script src="/boot.js?v=2"></script>
-<script src="/app.js?v=24" defer></script>
+<script src="/app.js?v=25" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -150,12 +150,12 @@
           <input type="range" class="slider" id="wallDim" min="0" max="70" step="5" value="20">
           <span class="field-val"><span id="wallDimVal">20</span>%</span>
         </div>
-        <p class="hint" id="wallStatus">A new picture every day, today's first. The page takes its colours, and light or dark text, from it. Turn on "prefer dark" and a bright day falls back to the newest dark picture instead. If a source doesn't answer, the other one is used.</p>
+        <p class="hint" id="wallStatus">A new picture every day. With “prefer dark” on, a bright day shows the latest dark one.</p>
         <div class="thumb-grid" id="wallGrid"></div>
       </section>
       <section class="group">
         <h3 class="label">Built-in scenes</h3>
-        <p class="hint">Shown when the picture of the day is off or can't load. Picking one switches to painted.</p>
+        <p class="hint">Shown if the daily picture can’t load.</p>
         <div class="thumb-grid" id="sceneGrid"></div>
       </section>
     </div>
@@ -176,14 +176,14 @@
       <section class="group">
         <h3 class="label">Search</h3>
         <label class="toggle-row" for="setSuggest"><span>Suggest as you type</span><input type="checkbox" id="setSuggest" class="switch"></label>
-        <p class="hint">What you type is sent through this site to DuckDuckGo before you press Enter, so leave out names and other private details, or turn this off.</p>
+        <p class="hint">What you type goes to DuckDuckGo, so leave out private details.</p>
         <label class="toggle-row" for="setRemember"><span>Remember recent searches</span><input type="checkbox" id="setRemember" class="switch"></label>
         <button type="button" class="text-btn" id="recentClearBtn">Clear recent searches</button>
       </section>
 
       <section class="group">
         <h3 class="label">Your shortcodes</h3>
-        <p class="hint">Search any site from the bar. Put <kbd>%s</kbd> in the address where your words go. Then type <kbd>!code your words</kbd>.</p>
+        <p class="hint">Put <kbd>%s</kbd> where your words go, then type <kbd>!code words</kbd>.</p>
         <ul class="code-list" id="codeList"></ul>
         <form class="code-form" id="codeForm" autocomplete="off">
           <input type="text" id="codeName" maxlength="13" placeholder="Code, e.g. bnf" aria-label="Shortcode" autocapitalize="off">
@@ -199,7 +199,7 @@
           <div><dt><kbd>/</kbd></dt><dd>Search</dd></div>
           <div><dt><kbd>Alt 1–9</kbd></dt><dd>Open that shortcut</dd></div>
         </dl>
-        <p class="hint">Just start typing, and use the arrow keys to pick a suggestion. Hold Ctrl or ⌘ when you press Enter to search in a new tab. Start a search with <kbd>!yt</kbd>, <kbd>!w</kbd>, <kbd>!pm</kbd>, <kbd>!g</kbd>, <kbd>!ddg</kbd> or <kbd>!b</kbd> to use YouTube, Wikipedia, PubMed, Google, DuckDuckGo or Bing for that one search.</p>
+        <p class="hint">Arrow keys pick a suggestion. <kbd>Ctrl</kbd> or <kbd>⌘</kbd> with <kbd>Enter</kbd> opens a new tab. Bangs: <kbd>!yt</kbd> <kbd>!w</kbd> <kbd>!pm</kbd> <kbd>!g</kbd> <kbd>!ddg</kbd> <kbd>!b</kbd></p>
       </section>
     </div>
   </aside>
@@ -219,11 +219,11 @@
     <div class="panel">
       <h2 class="panel-title" id="aboutTitle">0bsidian</h2>
       <div class="prose">
-        <p>A search homepage set on a new picture every day, from NASA's astronomy archive or Bing. Search the web, get suggestions as you type, keep your shortcuts and add shortcodes for the sites you search most.</p>
+        <p>A search homepage with a new picture every day.</p>
         <h3>Privacy</h3>
-        <p>Shortcuts, shortcodes, settings and recent searches are saved in this browser. Searches go straight from your browser to the search engine you pick. While suggestions are on, what you type is also passed through this site's server to DuckDuckGo. Icons for your shortcuts are looked up the same way, by the site's name only, from Google. There's no sign-up, analytics, ads or cookies. Pictures are fetched by this site's server and passed on to you, so your browser never connects to NASA or Microsoft.</p>
+        <p>Your shortcuts, settings and recent searches stay in this browser. Searches go straight to the engine you pick. Suggestions go through this site to DuckDuckGo, and shortcut icons come through it from Google. No accounts, analytics, ads or cookies.</p>
         <h3>Made by</h3>
-        <p><a href="/about">Dr. Lokesh Tewari</a>, a medical doctor. Find Dr. Tewari <a href="https://www.linkedin.com/in/lokesh-tewari777/" target="_blank" rel="noopener me">on LinkedIn</a>, and the code <a href="https://github.com/0bsidian-bit/landing-page" target="_blank" rel="noopener">on GitHub</a>.</p>
+        <p><a href="/about">Dr. Lokesh Tewari</a>, a medical doctor. <a href="https://www.linkedin.com/in/lokesh-tewari777/" target="_blank" rel="noopener me">LinkedIn</a> and <a href="https://github.com/0bsidian-bit/landing-page" target="_blank" rel="noopener">GitHub</a>.</p>
       </div>
       <div class="email-row">
         <span class="label">Email</span>
