@@ -1826,7 +1826,7 @@ class App {
 
   // The dashboard lives on a private network, so say what it needs before leaving
   async openDash(): Promise<void> {
-    if (await siteConfirm('This opens Lokesh\u2019s private dashboard, which only loads over Tailscale. Turn on Tailscale first.', { yes: 'Open' })) {
+    if (await siteConfirm('Lokesh\u2019s private dashboard. Turn on Tailscale first.', { yes: 'Open' })) {
       window.location.href = DASH_URL;
     }
   }
