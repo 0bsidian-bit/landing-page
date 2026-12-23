@@ -72,8 +72,12 @@ async fn cached<F: Future<Output = Reply<Response>>>(key: String, ctx: &Context,
 }
 
 #[event(fetch)]
-async fn fetch(request: Request, env: Env, ctx: Context) -> Result<Response> {
+async fn fetch(mut request: Request, env: Env, ctx: Context) -> Result<Response> {
     let parsed = request.url()?;
+    // Before the workers.dev check: suggestions use no edge cache, and previews need them
+    if parsed.path() == "/api/suggest" {
+        return suggest(&mut request).await;
+    }
     if api::uncached_host(parsed.host_str()) {
         let headers = Headers::new();
         headers.set("Cache-Control", "no-store")?;
@@ -91,4 +95,20 @@ async fn fetch(request: Request, env: Env, ctx: Context) -> Result<Response> {
         }
         Plan::Image(source, upstream) => cached(key, &ctx, api::image(&Net, source, upstream)).await,
     }
+}
+
+/// `POST /api/suggest` with the words as the body, so they stay out of URL logs. Only this
+/// site's own pages may ask.
+async fn suggest(request: &mut Request) -> Result<Response> {
+    let headers = request.headers();
+    let foreign = headers.get("sec-fetch-site")?.is_some_and(|s| s != "same-origin");
+    let oversized = headers
+        .get("content-length")?
+        .and_then(|l| l.parse::<usize>().ok())
+        .is_none_or(|l| l > api::SUGGEST_MAX_CHARS * 4);
+    if request.method() != Method::Post || foreign || oversized {
+        return Response::error("Not allowed", 403);
+    }
+    let words = request.text().await?;
+    respond(api::suggest(&Net, &words).await)
 }

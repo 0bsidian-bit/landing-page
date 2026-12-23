@@ -4,18 +4,21 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>0bsidian · Dr. Lokesh Tewari</title>
-<meta name="description" content="0bsidian, by Dr. Lokesh Tewari: a free homepage and focus timer set on a new space picture every day. Search the web, keep your shortcuts, and focus while the picture resolves from grey to full colour.">
+<meta name="description" content="0bsidian, by Dr. Lokesh Tewari: a free search homepage set on a new space picture every day, with suggestions, your own shortcodes and shortcuts.">
 <link rel="canonical" href="https://lokeshtewari.uk/">
 <link rel="author" href="/about">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://lokeshtewari.uk/">
 <meta property="og:site_name" content="lokeshtewari.uk">
 <meta property="og:title" content="0bsidian · Dr. Lokesh Tewari">
-<meta property="og:description" content="A free homepage and focus timer set on a new space picture every day, by Dr. Lokesh Tewari.">
-<meta property="og:image" content="https://lokeshtewari.uk/icons/icon-512.png">
-<meta name="twitter:card" content="summary">
+<meta property="og:description" content="A free search homepage set on a new space picture every day, by Dr. Lokesh Tewari.">
+<meta property="og:image" content="https://lokeshtewari.uk/icons/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="0bsidian, a search homepage by Dr. Lokesh Tewari">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="0bsidian · Dr. Lokesh Tewari">
-<meta name="twitter:description" content="A free homepage and focus timer set on a new space picture every day, by Dr. Lokesh Tewari.">
+<meta name="twitter:description" content="A free search homepage set on a new space picture every day, by Dr. Lokesh Tewari.">
 <link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
 <link rel="icon" href="/icons/favicon-32.png?v=2" type="image/png" sizes="32x32">
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" sizes="any">
@@ -28,9 +31,9 @@
 <meta name="apple-mobile-web-app-title" content="0bsidian">
 <link rel="preload" href="/fonts/bodoni-moda.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/styles.css?v=20">
+<link rel="stylesheet" href="/styles.css?v=24">
 <script src="/boot.js?v=2"></script>
-<script src="/app.js?v=18" defer></script>
+<script src="/app.js?v=22" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -40,7 +43,7 @@
       "@id": "https://lokeshtewari.uk/#website",
       "url": "https://lokeshtewari.uk/",
       "name": "0bsidian",
-      "description": "A free browser homepage and focus timer set on NASA's Astronomy Picture of the Day.",
+      "description": "A free browser search homepage set on NASA's Astronomy Picture of the Day.",
       "author": { "@id": "https://lokeshtewari.uk/#person" },
       "publisher": { "@id": "https://lokeshtewari.uk/#person" }
     },
@@ -49,7 +52,7 @@
       "@id": "https://lokeshtewari.uk/#person",
       "name": "Lokesh Tewari",
       "honorificPrefix": "Dr.",
-      "description": "Medical doctor (MBBS) and maker of 0bsidian, a free browser homepage and focus timer.",
+      "description": "Medical doctor (MBBS) and maker of 0bsidian, a free browser search homepage.",
       "url": "https://lokeshtewari.uk/about",
       "email": "mailto:social@lokeshtewari.uk",
       "hasOccupation": { "@type": "Occupation", "name": "Medical doctor" },
@@ -60,17 +63,13 @@
 </script>
 </head>
 <body>
-  <!-- The picture is drawn twice: a soft grey print underneath and the sharp colour print on top.
-       During a focus session the colour print fades in as time passes. -->
   <div class="backdrop" aria-hidden="true">
-    <canvas class="layer scene scene--soft" id="sceneSoft"></canvas>
     <canvas class="layer scene scene--sharp" id="sceneSharp"></canvas>
-    <div class="layer wall wall--soft"></div>
     <div class="layer wall wall--sharp"></div>
     <div class="layer backdrop-shade"></div>
   </div>
 
-  <div class="app view-search" id="app">
+  <div class="app" id="app">
 
     <header class="masthead">
       <a class="brand" href="/" aria-label="0bsidian, home">
@@ -79,30 +78,19 @@
         </svg>
         <span class="brand-name">0bsidian</span>
       </a>
-      <div class="views" role="tablist" aria-label="View">
-        <button class="view-tab" role="tab" id="viewSearchTab" data-view="search" aria-selected="true">search</button>
-        <button class="view-tab" role="tab" id="viewFocusTab" data-view="focus" aria-selected="false">focus<span class="view-timer" id="viewTimer" hidden></span></button>
-      </div>
       <nav class="index" aria-label="Tools">
-        <button class="index-link" id="dashBtn" title="Private dashboard (needs Tailscale)">login</button>
-        <button class="index-link" id="tasksBtn" aria-expanded="false" title="Tasks (T)">tasks</button>
-        <button class="index-link" id="soundsBtn" aria-expanded="false" title="Focus sounds">sounds</button>
-        <button class="index-link" id="statsBtn" aria-expanded="false" title="Today and history">today <span class="index-value" id="todayText">0m / 4h</span></button>
-        <button class="index-link" id="backgroundBtn" aria-expanded="false" title="Picture of the day">picture</button>
-        <button class="index-link" id="settingsBtn" aria-expanded="false" title="Settings">settings</button>
-        <span class="index-rule" aria-hidden="true"></span>
-        <button class="index-icon" id="popoutBtn" hidden title="Pop out a mini timer that stays on top (P)" aria-label="Pop out mini timer">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="15" rx="1.5"/><rect x="12" y="11" width="7" height="5.5" rx="0.5"/></svg>
-        </button>
-        <button class="index-icon" id="zenBtn" title="Zen mode (F)" aria-label="Zen mode"></button>
+        <button class="index-link" id="dashBtn" title="Private dashboard (needs Tailscale)">Log in</button>
+        <button class="index-link" id="backgroundBtn" aria-expanded="false" title="Picture of the day">Picture</button>
+        <button class="index-link" id="settingsBtn" aria-expanded="false" title="Settings">Settings</button>
       </nav>
     </header>
 
     <main class="poster">
       <section class="home" id="homeView" aria-label="Search">
+        <div class="search-wrap">
         <form class="search" id="searchForm" role="search" autocomplete="off">
           <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
-          <input type="search" id="searchInput" placeholder="Search, or type an address" spellcheck="false" enterkeyhint="search" aria-label="Search the web">
+          <input type="search" id="searchInput" role="combobox" aria-autocomplete="list" aria-controls="suggestList" aria-expanded="false" placeholder="Search or type a URL" spellcheck="false" enterkeyhint="search" aria-label="Search the web">
           <label class="engine" title="Search with">
             <span class="engine-name" id="engineName">Google</span>
             <select id="searchEngine" aria-label="Search engine"></select>
@@ -111,12 +99,14 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
           </button>
         </form>
+        <ul class="suggest-list" id="suggestList" role="listbox" aria-label="Suggestions" hidden></ul>
+        </div>
         <ul class="shortcuts-row" id="shortcutList"></ul>
         <form class="shortcut-form" id="shortcutForm" hidden autocomplete="off">
-          <input type="text" id="shortcutName" maxlength="24" placeholder="name" aria-label="Shortcut name">
-          <input type="text" id="shortcutUrl" maxlength="300" placeholder="address, e.g. uworld.com" aria-label="Shortcut address" inputmode="url">
-          <button type="submit" class="ctl">save</button>
-          <button type="button" class="ctl" id="shortcutCancel">cancel</button>
+          <input type="text" id="shortcutName" maxlength="24" placeholder="Name" aria-label="Shortcut name">
+          <input type="text" id="shortcutUrl" maxlength="300" placeholder="Address, e.g. uworld.com" aria-label="Shortcut address" inputmode="url">
+          <button type="submit" class="btn btn--primary">Save</button>
+          <button type="button" class="btn" id="shortcutCancel">Cancel</button>
         </form>
       </section>
 
@@ -125,131 +115,37 @@
         <div class="timer-digits" id="clockDigits">00:00</div>
       </section>
 
-      <figure class="quote">
-        <blockquote id="quoteText">Live in day-tight compartments.</blockquote>
-        <figcaption id="quoteBy">William Osler</figcaption>
-      </figure>
-
-      <section class="timer" aria-label="Timer">
-        <p class="phase-line">
-          <span class="phase-name" id="phaseName">focus</span>
-          <span class="phase-sep" aria-hidden="true">/</span>
-          <span id="cycleText" title="Focus sessions until a long break">1 of 4</span>
-          <span class="phase-task-wrap"><span class="phase-sep" aria-hidden="true">/</span>
-          <button class="phase-task" id="phaseTask" title="Choose what you're working on (T)">pick a task</button></span>
-          <span class="breath" aria-hidden="true"><i></i><span class="breath-in">breathe in</span><span class="breath-out">breathe out</span></span>
-        </p>
-
-        <div class="timer-digits" id="timerDigits" role="timer" aria-live="off">25:00</div>
-
-        <div class="controls">
-          <button class="start" id="startBtn" title="Start (Space)"><span class="start-icon" id="startIcon"></span><span id="startLabel">start</span></button>
-          <button class="ctl" id="resetBtn" title="Reset (R)">reset</button>
-          <button class="ctl" id="skipBtn" title="Skip to the next phase (S)">skip</button>
-          <span class="controls-rule" aria-hidden="true"></span>
-          <div class="modes" role="tablist" aria-label="Timer phase">
-            <button class="mode" role="tab" data-mode="pomodoro">focus<sup class="mode-count" id="countFocus">0</sup></button>
-            <button class="mode" role="tab" data-mode="shortBreak">short break<sup class="mode-count" id="countShort">0</sup></button>
-            <button class="mode" role="tab" data-mode="longBreak">long break<sup class="mode-count" id="countLong">0</sup></button>
-          </div>
-        </div>
-      </section>
-
       <aside class="caption" id="caption">
         <p class="caption-title" id="captionTitle">Obsidian</p>
         <p class="caption-text" id="captionText">Built-in scene, painted in your browser.</p>
         <p class="caption-links">
-          <a href="#" id="captionLink" target="_blank" rel="noopener" hidden>about this picture</a>
-          <a href="#" id="aboutLink">about 0bsidian</a>
+          <a href="#" id="captionLink" target="_blank" rel="noopener" hidden>About this picture</a>
+          <a href="#" id="aboutLink">About 0bsidian</a>
         </p>
       </aside>
     </main>
 
-    <div class="progress" aria-hidden="true"><span class="progress-fill" id="progressFill"></span></div>
   </div>
 
   <div class="toast-zone" id="toastZone" role="status" aria-live="polite"></div>
 
   <!-- Sheets -->
-  <aside class="sheet" id="tasksSheet" aria-label="Tasks">
-    <header class="sheet-head">
-      <h2 class="sheet-title">Tasks</h2>
-      <button class="sheet-close" data-close aria-label="Close tasks">close</button>
-    </header>
-    <form class="task-add" id="taskForm" autocomplete="off">
-      <input type="text" id="taskInput" maxlength="120" placeholder="What are you working on?" aria-label="New task">
-      <div class="stepper" title="Pomodoros this will take">
-        <button type="button" class="stepper-btn" id="taskEstDown" aria-label="Fewer pomodoros">−</button>
-        <span class="stepper-val" id="taskEst" aria-live="polite">1</span>
-        <button type="button" class="stepper-btn" id="taskEstUp" aria-label="More pomodoros">+</button>
-      </div>
-      <button type="submit" class="btn btn--primary">add</button>
-    </form>
-    <ol class="task-list" id="taskList"></ol>
-    <footer class="sheet-foot">
-      <p class="task-summary" id="taskSummary"></p>
-      <button class="text-btn" id="clearFinishedBtn">clear finished</button>
-    </footer>
-  </aside>
-
-  <aside class="sheet" id="soundsSheet" aria-label="Focus sounds">
-    <header class="sheet-head">
-      <h2 class="sheet-title">Sounds</h2>
-      <button class="sheet-close" data-close aria-label="Close sounds">close</button>
-    </header>
-    <ul class="sound-list" id="soundList"></ul>
-    <div class="field-row">
-      <label for="soundVolume">volume</label>
-      <input type="range" class="slider" id="soundVolume" min="0" max="100" value="50">
-      <span class="field-val"><span id="soundVolumeVal">50</span>%</span>
-    </div>
-    <label class="toggle-row" for="soundFocusOnly"><span>only while a focus session runs</span><input type="checkbox" id="soundFocusOnly" class="switch"></label>
-    <p class="hint">Every sound is made live in your browser from noise, so nothing downloads.</p>
-  </aside>
-
-  <aside class="sheet" id="todaySheet" aria-label="Today and history">
-    <header class="sheet-head">
-      <h2 class="sheet-title">Today</h2>
-      <button class="sheet-close" data-close aria-label="Close today">close</button>
-    </header>
-    <dl class="figures">
-      <div class="figure"><dt>focused</dt><dd id="statFocus">0m</dd></div>
-      <div class="figure"><dt>sessions</dt><dd id="statSessions">0</dd></div>
-      <div class="figure"><dt>day streak</dt><dd id="statStreak">0</dd></div>
-    </dl>
-    <div class="goal">
-      <div class="goal-head"><span>daily goal</span><span id="goalText">0m of 4h</span></div>
-      <div class="goal-bar"><span class="goal-fill" id="goalFill"></span></div>
-    </div>
-    <div class="day-strip-wrap">
-      <div class="day-strip" id="dayStrip" aria-label="Today's sessions on a 24-hour line"></div>
-      <div class="day-axis" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
-    </div>
-    <div class="section-head">
-      <h3 class="label">history</h3>
-      <span class="label-count" id="historyCount">0</span>
-      <button class="text-btn" id="historyClearBtn">clear all</button>
-    </div>
-    <ul class="history-list" id="historyList"></ul>
-  </aside>
-
   <aside class="sheet" id="photoSheet" aria-label="Picture of the day">
     <header class="sheet-head">
       <h2 class="sheet-title">Picture</h2>
-      <button class="sheet-close" data-close aria-label="Close picture">close</button>
+      <button class="sheet-close" data-close aria-label="Close picture">Close</button>
     </header>
     <div class="sheet-scroll">
       <section class="group">
         <fieldset class="source-list" id="wallSource">
-          <legend class="label">picture of the day</legend>
+          <legend class="label">Picture of the day</legend>
           <label class="source-option"><input type="radio" name="wallSource" value="apod"><span class="source-name">Space</span><span class="source-note">NASA's astronomy picture of the day</span></label>
           <label class="source-option"><input type="radio" name="wallSource" value="bing"><span class="source-name">Earth</span><span class="source-note">Bing's photo of the day</span></label>
-          <label class="source-option"><input type="radio" name="wallSource" value="scene"><span class="source-name">Painted</span><span class="source-note">a built-in scene, no photo</span></label>
+          <label class="source-option"><input type="radio" name="wallSource" value="scene"><span class="source-name">Painted</span><span class="source-note">A built-in scene, no photo</span></label>
         </fieldset>
-        <label class="toggle-row" for="wallDark"><span>prefer dark pictures</span><input type="checkbox" id="wallDark" class="switch"></label>
-        <label class="toggle-row" for="wallDevelop"><span>resolve the picture as you focus</span><input type="checkbox" id="wallDevelop" class="switch"></label>
+        <label class="toggle-row" for="wallDark"><span>Prefer dark pictures</span><input type="checkbox" id="wallDark" class="switch"></label>
         <div class="field-row">
-          <label for="wallDim">dim</label>
+          <label for="wallDim">Dim</label>
           <input type="range" class="slider" id="wallDim" min="0" max="70" step="5" value="20">
           <span class="field-val"><span id="wallDimVal">20</span>%</span>
         </div>
@@ -257,7 +153,7 @@
         <div class="thumb-grid" id="wallGrid"></div>
       </section>
       <section class="group">
-        <h3 class="label">built-in scenes</h3>
+        <h3 class="label">Built-in scenes</h3>
         <p class="hint">Shown when the picture of the day is off or can't load. Picking one switches to painted.</p>
         <div class="thumb-grid" id="sceneGrid"></div>
       </section>
@@ -267,77 +163,47 @@
   <aside class="sheet" id="settingsSheet" aria-label="Settings">
     <header class="sheet-head">
       <h2 class="sheet-title">Settings</h2>
-      <button class="sheet-close" data-close aria-label="Close settings">close</button>
+      <button class="sheet-close" data-close aria-label="Close settings">Close</button>
     </header>
     <div class="sheet-scroll">
       <section class="group">
-        <h3 class="label">home</h3>
+        <h3 class="label">Home</h3>
         <label class="toggle-row" for="setClock24"><span>24-hour clock</span><input type="checkbox" id="setClock24" class="switch"></label>
-        <label class="toggle-row" for="setNewTab"><span>open searches in a new tab</span><input type="checkbox" id="setNewTab" class="switch"></label>
-        <label class="toggle-row" for="setShowFocus"><span>show the focus timer</span><input type="checkbox" id="setShowFocus" class="switch"></label>
+        <label class="toggle-row" for="setNewTab"><span>Open searches in a new tab</span><input type="checkbox" id="setNewTab" class="switch"></label>
         <div class="text-row">
-          <label for="setCountName">count down to</label>
-          <input type="text" id="setCountName" maxlength="24" placeholder="e.g. exam day" autocomplete="off">
+          <label for="setCountName">Count down to</label>
+          <input type="text" id="setCountName" maxlength="24" placeholder="e.g. Exam day" autocomplete="off">
           <input type="date" id="setCountDate" aria-label="Countdown date">
         </div>
       </section>
 
-      <section class="group timer-only">
-        <h3 class="label">lengths</h3>
-        <div class="field-row">
-          <label for="setFocus">focus</label>
-          <input type="range" class="slider" id="setFocus" data-setting="focus" min="5" max="120" step="5" value="25">
-          <span class="field-val"><span data-value="focus">25</span>m</span>
-        </div>
-        <div class="field-row">
-          <label for="setShort">short break</label>
-          <input type="range" class="slider" id="setShort" data-setting="shortBreak" min="1" max="30" value="5">
-          <span class="field-val"><span data-value="shortBreak">5</span>m</span>
-        </div>
-        <div class="field-row">
-          <label for="setLong">long break</label>
-          <input type="range" class="slider" id="setLong" data-setting="longBreak" min="5" max="60" step="5" value="15">
-          <span class="field-val"><span data-value="longBreak">15</span>m</span>
-        </div>
-        <div class="field-row">
-          <label for="setLongEvery">long break after</label>
-          <input type="range" class="slider" id="setLongEvery" data-setting="longEvery" min="2" max="8" value="4">
-          <span class="field-val"><span data-value="longEvery">4</span> sessions</span>
-        </div>
-      </section>
-
-      <section class="group timer-only">
-        <h3 class="label">flow</h3>
-        <label class="toggle-row" for="setAutoBreak"><span>start breaks automatically</span><input type="checkbox" id="setAutoBreak" data-setting="autoBreak" class="switch"></label>
-        <label class="toggle-row" for="setAutoFocus"><span>start the next focus session automatically</span><input type="checkbox" id="setAutoFocus" data-setting="autoFocus" class="switch"></label>
-        <div class="field-row">
-          <label for="setGoal">daily goal</label>
-          <input type="range" class="slider" id="setGoal" data-setting="goal" min="30" max="720" step="30" value="240">
-          <span class="field-val" data-value="goal">4h</span>
-        </div>
-      </section>
-
-      <section class="group timer-only">
-        <h3 class="label">alerts</h3>
-        <label class="toggle-row" for="setBell"><span>bell when a timer ends</span><input type="checkbox" id="setBell" data-setting="bell" class="switch"></label>
-        <label class="toggle-row" for="setTick"><span>ticking during focus</span><input type="checkbox" id="setTick" data-setting="tick" class="switch"></label>
-        <label class="toggle-row" for="setNotify"><span>notify me when a timer ends</span><input type="checkbox" id="setNotify" class="switch"></label>
-        <p class="hint" id="notifyHint">Shows a system notification when this tab is in the background. The tab's icon also turns into a progress ring while a timer runs.</p>
+      <section class="group">
+        <h3 class="label">Search</h3>
+        <label class="toggle-row" for="setSuggest"><span>Suggest as you type</span><input type="checkbox" id="setSuggest" class="switch"></label>
+        <p class="hint">What you type is sent through this site to DuckDuckGo before you press Enter, so leave out names and other private details, or turn this off.</p>
+        <label class="toggle-row" for="setRemember"><span>Remember recent searches</span><input type="checkbox" id="setRemember" class="switch"></label>
+        <button type="button" class="text-btn" id="recentClearBtn">Clear recent searches</button>
       </section>
 
       <section class="group">
-        <h3 class="label">keyboard</h3>
+        <h3 class="label">Your shortcodes</h3>
+        <p class="hint">Search any site from the bar. Put <kbd>%s</kbd> in the address where your words go. Then type <kbd>!code your words</kbd>.</p>
+        <ul class="code-list" id="codeList"></ul>
+        <form class="code-form" id="codeForm" autocomplete="off">
+          <input type="text" id="codeName" maxlength="13" placeholder="Code, e.g. bnf" aria-label="Shortcode" autocapitalize="off">
+          <input type="text" id="codeUrl" maxlength="300" placeholder="bnf.nice.org.uk/search/?q=%s" aria-label="Search address" inputmode="url" autocapitalize="off">
+          <button type="submit" class="btn btn--primary">Add</button>
+        </form>
+        <p class="hint" id="codeNote" role="status"></p>
+      </section>
+
+      <section class="group">
+        <h3 class="label">Keyboard</h3>
         <dl class="shortcuts">
-          <div><dt><kbd>/</kbd></dt><dd>search</dd></div>
-          <div><dt><kbd>Alt 1–9</kbd></dt><dd>open that shortcut</dd></div>
-          <div class="timer-only"><dt><kbd>Space</kbd></dt><dd>start or pause</dd></div>
-          <div class="timer-only"><dt><kbd>R</kbd></dt><dd>reset</dd></div>
-          <div class="timer-only"><dt><kbd>S</kbd></dt><dd>skip to the next phase</dd></div>
-          <div class="timer-only"><dt><kbd>T</kbd></dt><dd>tasks</dd></div>
-          <div class="timer-only"><dt><kbd>F</kbd></dt><dd>zen mode</dd></div>
-          <div class="timer-only"><dt><kbd>P</kbd></dt><dd>pop-out mini timer</dd></div>
+          <div><dt><kbd>/</kbd></dt><dd>Search</dd></div>
+          <div><dt><kbd>Alt 1–9</kbd></dt><dd>Open that shortcut</dd></div>
         </dl>
-        <p class="hint">In the search view, just start typing. Hold Ctrl or ⌘ when you press Enter to search in a new tab. Start a search with <kbd>!yt</kbd>, <kbd>!w</kbd>, <kbd>!pm</kbd>, <kbd>!g</kbd>, <kbd>!ddg</kbd> or <kbd>!b</kbd> to use YouTube, Wikipedia, PubMed, Google, DuckDuckGo or Bing for that one search.<span class="timer-only"> Letter shortcuts work in the focus view.</span></p>
+        <p class="hint">Just start typing, and use the arrow keys to pick a suggestion. Hold Ctrl or ⌘ when you press Enter to search in a new tab. Start a search with <kbd>!yt</kbd>, <kbd>!w</kbd>, <kbd>!pm</kbd>, <kbd>!g</kbd>, <kbd>!ddg</kbd> or <kbd>!b</kbd> to use YouTube, Wikipedia, PubMed, Google, DuckDuckGo or Bing for that one search.</p>
       </section>
     </div>
   </aside>
@@ -347,8 +213,8 @@
     <div class="panel panel--narrow">
       <p class="panel-text" id="confirmMsg"></p>
       <div class="panel-actions">
-        <button class="btn" id="confirmCancel">cancel</button>
-        <button class="btn btn--primary" id="confirmYes">yes</button>
+        <button class="btn" id="confirmCancel">Cancel</button>
+        <button class="btn btn--primary" id="confirmYes">Yes</button>
       </div>
     </div>
   </div>
@@ -357,19 +223,19 @@
     <div class="panel">
       <h2 class="panel-title" id="aboutTitle">0bsidian</h2>
       <div class="prose">
-        <p>A homepage and pomodoro timer set on a new picture every day, from NASA's astronomy archive or Bing. Search the web and keep your shortcuts on the search view. Switch to focus and, once a session starts, the picture stays unobserved, grey and out of focus, resolving into colour as you work. Finish the session and you see all of it.</p>
-        <h3>privacy</h3>
-        <p>Tasks, shortcuts, settings and history are saved in this browser and nowhere else. Searches go straight from your browser to the search engine you pick. There's no sign-up, analytics, ads or cookies. Pictures are fetched by this site's server and passed on to you, so your browser never connects to NASA or Microsoft.</p>
-        <h3>made by</h3>
+        <p>A search homepage set on a new picture every day, from NASA's astronomy archive or Bing. Search the web, get suggestions as you type, keep your shortcuts and add shortcodes for the sites you search most.</p>
+        <h3>Privacy</h3>
+        <p>Shortcuts, shortcodes, settings and recent searches are saved in this browser. Searches go straight from your browser to the search engine you pick. While suggestions are on, what you type is also passed through this site's server to DuckDuckGo. There's no sign-up, analytics, ads or cookies. Pictures are fetched by this site's server and passed on to you, so your browser never connects to NASA or Microsoft.</p>
+        <h3>Made by</h3>
         <p><a href="/about">Dr. Lokesh Tewari</a>, a medical doctor. Find Dr. Tewari <a href="https://www.linkedin.com/in/lokesh-tewari777/" target="_blank" rel="noopener me">on LinkedIn</a>, and the code <a href="https://github.com/0bsidian-bit/landing-page" target="_blank" rel="noopener">on GitHub</a>.</p>
       </div>
       <div class="email-row">
-        <span class="label">email</span>
+        <span class="label">Email</span>
         <a class="email-address" id="emailAddress" href="mailto:social@lokeshtewari.uk">social@lokeshtewari.uk</a>
-        <button class="text-btn text-btn--accent" id="copyEmailBtn">copy</button>
+        <button class="text-btn text-btn--accent" id="copyEmailBtn">Copy</button>
       </div>
       <div class="panel-actions">
-        <button class="btn btn--primary" data-close>close</button>
+        <button class="btn btn--primary" data-close>Close</button>
       </div>
     </div>
   </div>

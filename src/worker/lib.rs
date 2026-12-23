@@ -1,4 +1,4 @@
-//! The site's Cloudflare Worker: the picture API under `/api/`. Static files are served by
+//! The site's Cloudflare Worker: the picture and suggestion APIs under `/api/`. Static files are served by
 //! Workers static assets before a request reaches this code.
 
 pub mod api;

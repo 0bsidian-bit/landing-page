@@ -33,6 +33,9 @@ const APOD_HD: f64 = 3840.0;
 const APOD_PROBES: i32 = 36; // upstream requests allowed while looking them up (Workers cap subrequests at 50)
 const USER_AGENT: &str = "0bsidian/1.0 (+https://lokeshtewari.uk)";
 const MAX_REDIRECTS: u32 = 3; // image proxy: hops followed, each checked against the source's hosts
+const SUGGEST_API: &str = "https://duckduckgo.com/ac/?type=list&q=";
+pub const SUGGEST_MAX_CHARS: usize = 100; // longer is more likely a pasted passage than a search
+const SUGGESTIONS: usize = 8;
 
 // ---------- upstream requests ----------
 
@@ -932,6 +935,48 @@ pub fn plan<R>(method: &str, url: &str) -> Result<Plan<R>, Thrown> {
     }
 }
 
+/// Search suggestions for the words in the search bar, passed through so the suggestion
+/// service never sees the visitor's address. Nothing is cached or kept.
+pub async fn suggest<U: Upstream>(up: &U, query: &str) -> Reply<U::Response> {
+    let query = query.trim();
+    if query.is_empty() || query.chars().count() > SUGGEST_MAX_CHARS {
+        return error("Nothing to suggest for", 400);
+    }
+    let words: String = form_urlencoded::byte_serialize(query.as_bytes()).collect();
+    let request = Fetch {
+        method: "GET",
+        url: format!("{SUGGEST_API}{words}"),
+        accept: "application/json",
+        user_agent: Some(USER_AGENT),
+        manual_redirect: true,
+    };
+    let unavailable = || error("Suggestions unavailable", 502);
+    let Ok(mut res) = up.fetch(request).await else {
+        return unavailable();
+    };
+    if !res.ok() {
+        return unavailable();
+    }
+    // ["words", ["first suggestion", "second", …]]
+    let Some(found) = res
+        .text()
+        .await
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v.get(1)?.as_array().cloned())
+    else {
+        return unavailable();
+    };
+    let suggestions = found
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|s| s.chars().count() <= SUGGEST_MAX_CHARS)
+        .take(SUGGESTIONS)
+        .map(Json::str)
+        .collect();
+    json_reply(Json::Obj(vec![("suggestions", Json::Arr(suggestions))]), 200, &[])
+}
+
 /// The Cache API stores nothing on `*.workers.dev`, so the edge cache can't throttle upstream
 /// fetches there: every request would fan out to NASA, Bing and the rest. The worker answers
 /// only on the site's own domain (and `wrangler dev`), and 404s on these hosts.
@@ -1040,5 +1085,61 @@ pub async fn image<U: Upstream>(up: &U, source: Source, url: String) -> Reply<U:
             ("x-robots-tag", "noindex".to_string()),
         ],
         body: Body::Upstream(upstream),
+    }
+}
+
+#[cfg(test)]
+mod suggest_tests {
+    use super::*;
+    use futures::executor::block_on;
+
+    struct Answer(u16, &'static str);
+    impl UpstreamResponse for Answer {
+        fn status(&self) -> u16 {
+            self.0
+        }
+        fn header(&self, _: &str) -> Option<String> {
+            None
+        }
+        async fn text(&mut self) -> Result<String, ()> {
+            Ok(self.1.to_string())
+        }
+    }
+    struct Fake(u16, &'static str);
+    impl Upstream for Fake {
+        type Response = Answer;
+        async fn fetch(&self, r: Fetch) -> Result<Answer, ()> {
+            assert!(r.url.ends_with("&q=heart+failure%26x%3D1"), "{}", r.url);
+            Ok(Answer(self.0, self.1))
+        }
+    }
+
+    fn ask(status: u16, body: &'static str) -> (u16, String) {
+        let reply = block_on(suggest(&Fake(status, body), " heart failure&x=1 "));
+        let Body::Text(text) = reply.body else {
+            panic!("expected text")
+        };
+        (reply.status, text)
+    }
+
+    #[test]
+    fn passes_on_the_suggested_words() {
+        let (status, body) = ask(200, r#"["q",["heart failure",7,"heart failure nice"]]"#);
+        assert_eq!(status, 200);
+        assert_eq!(body, r#"{"suggestions":["heart failure","heart failure nice"]}"#);
+    }
+
+    #[test]
+    fn a_broken_or_refused_answer_is_an_error() {
+        assert_eq!(ask(200, "<html>").0, 502);
+        assert_eq!(ask(429, "[]").0, 502);
+    }
+
+    #[test]
+    fn empty_and_pasted_passages_are_not_sent() {
+        let long = "a".repeat(SUGGEST_MAX_CHARS + 1);
+        for query in ["  ", long.as_str()] {
+            assert_eq!(block_on(suggest(&Fake(200, "[]"), query)).status, 400);
+        }
     }
 }

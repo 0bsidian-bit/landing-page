@@ -1,24 +1,25 @@
 # 0bsidian
 
-A browser homepage and pomodoro timer set on a new picture every day. It runs on Cloudflare Workers with no framework and no API keys. The page is TypeScript, compiled to plain scripts; the picture API is a Worker written in Rust.
+A search homepage set on a new picture every day. It runs on Cloudflare Workers with no framework and no API keys. The page is TypeScript, compiled to plain scripts; the picture API is a Worker written in Rust.
 
 ## Features
 
-- **Search homepage.** Search bar (Google, DuckDuckGo, Bing, PubMed, Wikipedia, YouTube) with `!g` `!ddg` `!b` `!pm` `!w` `!yt` bangs. Typing an address like `github.com` goes straight there. Up to 12 shortcuts (`Alt` + `1`–`9`), a clock, and an optional countdown.
-- **Focus timer.** Focus, short and long breaks, auto-start, a daily goal. It keeps running across reloads and closed tabs. `/#focus` opens straight to it.
-- **Picture of the day.** NASA's Astronomy Picture of the Day, Bing's photo of the day, or one of four scenes painted in the browser. Text and accent colours adapt to each picture, and the picture develops from grey to colour as a focus session runs.
-- **Tasks, stats and sounds.** Pomodoro estimates per task, streaks and history, and rain, waves, fan and noise sounds made with the Web Audio API.
-- **Extras.** A pop-out mini timer (Chromium), a progress-ring favicon, notifications, zen mode and keyboard shortcuts (`/`, `Space`, `R`, `S`, `T`, `F`, `P`).
+- **Search.** Google, DuckDuckGo, Bing, PubMed, Wikipedia or YouTube, with `!g` `!ddg` `!b` `!pm` `!w` `!yt` bangs. Typing an address like `github.com` goes straight there.
+- **Suggestions and recent searches** under the bar, with arrow keys to pick. Both can be turned off in settings.
+- **Your own shortcodes,** such as `!bnf`, for any site with a search address (`%s` marks where the words go).
+- **Shortcuts.** Up to 12 tiles (`Alt` + `1`–`9`), a clock and an optional countdown.
+- **Picture of the day.** NASA's Astronomy Picture of the Day, Bing's photo of the day, or one of four painted scenes. Text and accent colours adapt to each picture.
 
 ## Privacy
 
-Everything a visitor saves (tasks, shortcuts, settings, history) stays in their browser's `localStorage`. There are no accounts, analytics, cookies or third-party scripts. Searches go straight from the browser to the chosen engine. Pictures are passed through the worker, so browsers never contact NASA or Microsoft.
+Everything a visitor saves (shortcuts, shortcodes, settings, recent searches) stays in their browser's `localStorage`. There are no accounts, analytics, cookies or third-party scripts. Searches go straight from the browser to the chosen engine. While suggestions are on, the typed words are passed through the worker to DuckDuckGo; they are posted in the request body and not stored. Pictures are passed through the worker, so browsers never contact NASA or Microsoft.
 
-## Picture API
+## API
 
 | Route | Returns | Edge cache |
 |---|---|---|
 | `GET /api/wallpaper?source=apod\|bing` | Recent pictures: title, caption, credit, link, image URLs | 30 min |
+| `POST /api/suggest` | Search suggestions for the words in the body (same-site only) | none |
 | `GET /api/wallpaper/image?source=…` | One image passed through from NASA or Bing | 7 days |
 
 - **NASA:** read from `science.nasa.gov/wp-json/wp/v2/apod-basic`. Each candidate image is checked with `HEAD`, falling back to the day's `apod.nasa.gov` page; the checks stay under Workers' 50-subrequest limit. Images are requested at 480, 2048 and 3840 px.
