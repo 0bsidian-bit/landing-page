@@ -94,6 +94,7 @@ async fn fetch(mut request: Request, env: Env, ctx: Context) -> Result<Response>
             cached(key, &ctx, api::list(&Net, source, market.as_ref())).await
         }
         Plan::Image(source, upstream) => cached(key, &ctx, api::image(&Net, source, upstream)).await,
+        Plan::Icon(host) => cached(key, &ctx, api::icon(&Net, &host)).await,
     }
 }
 

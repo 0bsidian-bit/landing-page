@@ -133,7 +133,6 @@ button, a, input, textarea, select { touch-action: manipulation; }
 .shortcut a,
 .shortcut-add,
 .shortcut-edit,
-.phase-line,
 .label,
 .sheet-close,
 .text-btn,
@@ -281,18 +280,13 @@ button, a, input, textarea, select { touch-action: manipulation; }
 }
 
 /* The date over the clock */
-.phase-line {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: baseline;
-  gap: 6px 10px;
+.date-line {
   margin-bottom: 6px;
-  color: var(--ink-2);
+  font-size: 16px;
+  font-weight: 550;
+  text-align: center;
+  text-shadow: 0 1px 12px rgba(var(--shade-rgb), 0.7);
 }
-#clockMeridiem { text-transform: uppercase; }
-.phase-name { color: var(--accent); }
-.phase-sep { color: var(--ink-3); }
 
 /* ── Home: search and shortcuts ──────────────────────────────────────────── */
 
@@ -336,7 +330,19 @@ button, a, input, textarea, select { touch-action: manipulation; }
 .suggestion[aria-selected="true"] { background: var(--fill); }
 .suggestion[aria-selected="true"] { box-shadow: inset 2px 0 0 var(--accent); }
 .suggestion-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.suggestion.is-recent .suggestion-text { color: var(--accent); }
+.suggestion-glyph {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  background: var(--ink-3);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m15.5 15.5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m15.5 15.5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.is-recent .suggestion-glyph {
+  background: var(--accent);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 8v4l3 2'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 8v4l3 2'/%3E%3C/svg%3E");
+}
 .suggestion .delete-btn { opacity: 1; width: 34px; height: 34px; }
 
 .code-list li {
@@ -347,6 +353,7 @@ button, a, input, textarea, select { touch-action: manipulation; }
   border-bottom: 1px solid var(--line);
   font-size: 13.5px;
 }
+.code-list .site-icon { width: 18px; height: 18px; }
 .code-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 .code-list .delete-btn { opacity: 1; }
 .code-form { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
@@ -385,6 +392,8 @@ button, a, input, textarea, select { touch-action: manipulation; }
   background: transparent;
   font-size: 17px;
   text-overflow: ellipsis;
+  -webkit-appearance: none;
+  appearance: none;
 }
 .search input::placeholder { color: var(--ink-3); }
 .search input:focus-visible { outline: none; }
@@ -423,6 +432,11 @@ button, a, input, textarea, select { touch-action: manipulation; }
 }
 .engine option { background: var(--paper); color: var(--ink); }
 
+.engine-icon { display: grid; width: 18px; height: 18px; }
+.engine-icon:empty { display: none; }
+.engine-icon .site-icon { width: 18px; height: 18px; border-radius: 4px; }
+.engine.is-bang { color: var(--accent); }
+
 .search-go {
   width: 44px;
   height: 44px;
@@ -449,7 +463,7 @@ button, a, input, textarea, select { touch-action: manipulation; }
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 14px 8px;
+  gap: 16px 8px;
 }
 .shortcuts-row li { position: relative; width: 84px; }
 .shortcut a,
@@ -464,39 +478,60 @@ button, a, input, textarea, select { touch-action: manipulation; }
   font-size: 13px;
   text-align: center;
   text-decoration: none;
-  white-space: nowrap;
   transition: color 0.2s;
 }
-.shortcut a { overflow: hidden; text-overflow: ellipsis; }
-.shortcut a::before,
-.shortcut-add::before {
-  content: attr(data-initial);
-  flex-shrink: 0;
+.shortcut-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 10px rgba(var(--shade-rgb), 0.8);
+}
+/* A light plate, so dark icons stay visible over any picture */
+.tile {
+  position: relative;
   width: 56px;
   height: 56px;
+  flex-shrink: 0;
   display: grid;
   place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 50%;
+  border-radius: 18px;
+  background: rgba(250, 249, 246, 0.92);
+  color: #17161b;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 600;
+  text-shadow: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  transition: transform 0.2s var(--ease), box-shadow 0.2s;
+}
+.tile::before { content: attr(data-initial); }
+.tile:has(.is-loaded)::before { content: none; }
+.tile .site-icon { position: absolute; top: 14px; left: 14px; }
+.site-icon { opacity: 0; object-fit: contain; }
+.site-icon.is-loaded { opacity: 1; }
+.tile--add {
   background: var(--glass);
   -webkit-backdrop-filter: var(--frost);
   backdrop-filter: var(--frost);
+  border: 1px solid var(--line);
   color: var(--ink);
-  font-family: var(--font-display);
-  font-size: 24px;
-  transition: background-color 0.2s, border-color 0.2s;
+  font-family: var(--font-ui);
+  font-weight: 400;
+  box-shadow: none;
 }
-.shortcut-add::before { content: '+'; color: var(--ink-2); font-family: var(--font-ui); font-weight: 400; }
+.tile--add::before { content: '+'; }
 .shortcut a:hover,
 .shortcut-add:hover { color: var(--ink); }
-.shortcut a:hover::before,
-.shortcut-add:hover::before { background: var(--glass-strong); border-color: var(--accent); }
+.shortcut a:hover .tile,
+.shortcut-add:hover .tile { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3); }
 .shortcut .delete-btn {
   position: absolute;
-  top: -4px;
-  right: 6px;
+  top: -7px;
+  right: 7px;
   width: 22px;
   height: 22px;
+  border: 1px solid var(--line);
   border-radius: 50%;
   background: var(--paper);
 }
@@ -623,6 +658,12 @@ body:has(.sheet.open) .toast-zone {
   line-height: 1.45;
   animation: toastIn 0.4s var(--ease) both;
 }
+.toast-action {
+  margin-left: 14px;
+  color: var(--accent);
+  font-weight: 700;
+  pointer-events: auto;
+}
 .toast em {
   font-family: var(--font-display);
   font-style: italic;
@@ -727,16 +768,6 @@ body:has(.sheet.open) .toast-zone {
 .text-btn--accent { margin-left: 0; color: var(--accent); }
 
 /* Fields */
-.text-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px 16px;
-  font-size: 15px;
-  color: var(--ink-2);
-}
-.text-row label { flex: 1 0 auto; }
-.text-row input,
 .shortcut-form input,
 .code-form input {
   height: 44px;
@@ -751,12 +782,10 @@ body:has(.sheet.open) .toast-zone {
   color-scheme: dark;
   transition: border-color 0.2s;
 }
-:root[data-tone="light"] .text-row input { color-scheme: light; }
-.text-row input { flex: 1 1 10em; }
-.text-row input:focus,
+:root[data-tone="light"] .shortcut-form input,
+:root[data-tone="light"] .code-form input { color-scheme: light; }
 .shortcut-form input:focus,
 .code-form input:focus { outline: none; border-color: var(--accent); }
-.text-row input::placeholder,
 .shortcut-form input::placeholder,
 .code-form input::placeholder { color: var(--ink-3); }
 
@@ -1082,7 +1111,8 @@ kbd {
   .poster { gap: 16px; padding-top: 12px; }
 
   .clock .timer-digits { font-size: clamp(90px, 20vh, 200px); }
-  .shortcut a::before, .shortcut-add::before { width: 48px; height: 48px; font-size: 21px; }
+  .tile { width: 48px; height: 48px; border-radius: 15px; }
+  .tile .site-icon { top: 10px; left: 10px; }
   .caption-text { display: none; }
 }
 
@@ -1147,15 +1177,35 @@ kbd {
   input, textarea, select { font-size: 16px !important; }
 }
 
+/* While suggestions are open, everything under them steps back */
+.shortcuts-row,
+.shortcut-form,
+.caption { transition: opacity 0.25s ease; }
+.app:has(#suggestList:not([hidden])) .shortcuts-row,
+.app:has(#suggestList:not([hidden])) .caption { opacity: 0.25; }
+
+/* One arrival: the time, then the search, then the shortcuts */
+.clock,
+.search-wrap,
+.shortcuts-row { animation: arrive 0.6s var(--ease) backwards; }
+.search-wrap { animation-delay: 0.08s; }
+.shortcuts-row { animation-delay: 0.16s; }
+@keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
+
 /* The narrowest phones keep the mark and drop the name, so the three tools fit */
 @media (max-width: 379px) {
   .brand-name { display: none; }
+  /* Room for the words being typed; the keyboard's own search key submits */
+  .search-go { display: none; }
+  /* The icon says which engine it is */
+  .engine:has(.is-loaded) .engine-name { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
 
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
