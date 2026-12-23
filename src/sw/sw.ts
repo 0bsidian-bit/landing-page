@@ -1,12 +1,12 @@
 // The service worker's own global scope (the WebWorker lib types `self` as a plain worker)
 declare const self: ServiceWorkerGlobalScope;
 
-const CACHE = '0bsidian-v17';
+const CACHE = '0bsidian-v21';
 // Exact URLs, query strings included, so a new ?v= in index.html fetches fresh copies
 const SHELL: readonly string[] = [
   '/',
-  '/styles.css?v=20',
-  '/app.js?v=18',
+  '/styles.css?v=24',
+  '/app.js?v=22',
   '/boot.js?v=2',
   '/favicon.svg?v=2',
   '/favicon.ico?v=2',
@@ -62,15 +62,4 @@ self.addEventListener('fetch', e => {
 
   // Everything else: fresh from the network, the saved copy when offline
   e.respondWith(fromNetwork().catch(() => caches.match(e.request).then(cached => cached || Response.error())));
-});
-
-// Clicking a "timer ended" notification brings the tab back
-self.addEventListener('notificationclick', e => {
-  e.notification.close();
-  e.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-      const client = list.find(c => new URL(c.url).origin === location.origin);
-      return client ? client.focus() : self.clients.openWindow('/');
-    })
-  );
 });

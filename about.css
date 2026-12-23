@@ -101,17 +101,18 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   stroke: var(--accent);
   stroke-width: 1.1;
 }
-.brand-name,
-.site,
-.kicker,
-.record dt,
-.foot {
-  font-size: 12px;
+.brand-name {
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.4em;
   text-transform: uppercase;
 }
-.brand-name { letter-spacing: 0.4em; }
+.site,
+.record dt,
+.foot {
+  font-size: 14px;
+  font-weight: 550;
+}
 .site { color: var(--ink-3); }
 
 main {
@@ -119,10 +120,6 @@ main {
   display: flex;
   flex-direction: column;
   gap: 40px;
-}
-.kicker {
-  margin: 0 0 -28px;
-  color: var(--accent);
 }
 h1 {
   margin: 0;
@@ -142,20 +139,22 @@ h1 {
   color: var(--ink-2);
 }
 
-/* Set out like an entry in a register: label, then value, on hairlines */
+/* Label, then value, in one card */
 .record {
   margin: 0;
-  border-top: 1px solid var(--line);
+  padding: 4px 24px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
 }
 .record div {
   display: grid;
   grid-template-columns: 140px minmax(0, 1fr);
   gap: 4px 24px;
   padding: 13px 0;
-  border-bottom: 1px solid var(--line);
 }
+.record div + div { border-top: 1px solid var(--line); }
 .record dt {
-  padding-top: 0.25em;
+  padding-top: 0.1em;
   color: var(--ink-3);
 }
 .record dd {
