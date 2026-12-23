@@ -4,10 +4,11 @@ A search homepage set on a new picture every day. It runs on Cloudflare Workers 
 
 ## Features
 
-- **Search.** Google, DuckDuckGo, Bing, PubMed, Wikipedia or YouTube, with `!g` `!ddg` `!b` `!pm` `!w` `!yt` bangs. Typing an address like `github.com` goes straight there.
+- **Search.** Google, DuckDuckGo, Bing, PubMed, Wikipedia or YouTube, with `!g` `!ddg` `!b` `!pm` `!w` `!yt` bangs. The engine name follows a bang as you type it, and typing an address like `github.com` goes straight there.
 - **Suggestions and recent searches** under the bar, with arrow keys to pick. Both can be turned off in settings.
 - **Your own shortcodes,** such as `!bnf`, for any site with a search address (`%s` marks where the words go).
-- **Shortcuts.** Up to 12 tiles (`Alt` + `1`–`9`), and a clock.
+- **Shortcuts.** Up to 12 tiles with each site's icon (`Alt` + `1`–`9`). A removed tile can be undone.
+- **Clock and date.**
 - **Picture of the day.** NASA's Astronomy Picture of the Day, Bing's photo of the day, or one of four painted scenes. Text and accent colours adapt to each picture.
 
 ## Privacy
@@ -39,7 +40,7 @@ Everything a visitor saves (shortcuts, shortcodes, settings, recent searches) st
 | `styles.css` | Styles; `data-tone="light"` flips the tokens for bright pictures |
 | `src/site/app.ts` → `app.js` | Everything in the browser |
 | `src/site/boot.ts` → `boot.js` | Re-applies the last picture's colours before first paint |
-| `src/sw/sw.ts` → `sw.js` | Offline app shell and notification clicks |
+| `src/sw/sw.ts` → `sw.js` | Offline app shell |
 | `_headers` | Security headers and the CSP (same-origin only) |
 | `favicon.svg`, `icons/`, `manifest.webmanifest`, `fonts/` | Icons, install manifest, self-hosted fonts |
 | `robots.txt`, `sitemap.xml`, `llms.txt` | Crawler files |
