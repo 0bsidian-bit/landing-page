@@ -187,6 +187,7 @@ fn requests_match_js() {
                 Plan::Reply(r) => Ok::<_, api::Thrown>(r),
                 Plan::List(source) => Ok(api::list(&up, source, market).await),
                 Plan::Image(source, u) => Ok(api::image(&up, source, u).await),
+                Plan::Icon(host) => Ok(api::icon(&up, &host).await),
             }
         });
         let expect = &s["expect"];
@@ -235,4 +236,24 @@ fn requests_match_js() {
         all.len(),
         failures.join("\n")
     );
+}
+
+/// The icon service answers with a redirect to its image host, which is the only one followed
+#[test]
+fn icons_follow_only_googles_redirect() {
+    let start = "GET https://www.google.com/s2/favicons?sz=64&domain=example.com";
+    let status = |location: &str| {
+        let mut routes = serde_json::json!({
+            "GET https://t1.gstatic.com/icon": {
+                "status": 200, "headers": { "content-type": "image/png" } },
+            "GET https://elsewhere.example/icon": {
+                "status": 200, "headers": { "content-type": "image/png" } },
+        });
+        routes[start] = serde_json::json!({ "status": 301, "headers": { "location": location } });
+        let up = mock(&routes);
+        futures::executor::block_on(api::icon(&up, "example.com")).status
+    };
+    assert_eq!(status("https://t1.gstatic.com/icon"), 200);
+    assert_eq!(status("https://elsewhere.example/icon"), 404);
+    assert_eq!(status("http://t1.gstatic.com/icon"), 404);
 }

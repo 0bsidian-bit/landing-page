@@ -7,18 +7,19 @@ A search homepage set on a new picture every day. It runs on Cloudflare Workers 
 - **Search.** Google, DuckDuckGo, Bing, PubMed, Wikipedia or YouTube, with `!g` `!ddg` `!b` `!pm` `!w` `!yt` bangs. Typing an address like `github.com` goes straight there.
 - **Suggestions and recent searches** under the bar, with arrow keys to pick. Both can be turned off in settings.
 - **Your own shortcodes,** such as `!bnf`, for any site with a search address (`%s` marks where the words go).
-- **Shortcuts.** Up to 12 tiles (`Alt` + `1`–`9`), a clock and an optional countdown.
+- **Shortcuts.** Up to 12 tiles (`Alt` + `1`–`9`), and a clock.
 - **Picture of the day.** NASA's Astronomy Picture of the Day, Bing's photo of the day, or one of four painted scenes. Text and accent colours adapt to each picture.
 
 ## Privacy
 
-Everything a visitor saves (shortcuts, shortcodes, settings, recent searches) stays in their browser's `localStorage`. There are no accounts, analytics, cookies or third-party scripts. Searches go straight from the browser to the chosen engine. While suggestions are on, the typed words are passed through the worker to DuckDuckGo; they are posted in the request body and not stored. Pictures are passed through the worker, so browsers never contact NASA or Microsoft.
+Everything a visitor saves (shortcuts, shortcodes, settings, recent searches) stays in their browser's `localStorage`. There are no accounts, analytics, cookies or third-party scripts. Searches go straight from the browser to the chosen engine. While suggestions are on, the typed words are passed through the worker to DuckDuckGo; they are posted in the request body and not stored. Shortcut icons are fetched by host name from Google, through the worker. Pictures are passed through the worker, so browsers never contact NASA or Microsoft.
 
 ## API
 
 | Route | Returns | Edge cache |
 |---|---|---|
 | `GET /api/wallpaper?source=apod\|bing` | Recent pictures: title, caption, credit, link, image URLs | 30 min |
+| `GET /api/icon?host=…` | A public site's icon, for shortcuts | 7 days |
 | `POST /api/suggest` | Search suggestions for the words in the body (same-site only) | none |
 | `GET /api/wallpaper/image?source=…` | One image passed through from NASA or Bing | 7 days |
 

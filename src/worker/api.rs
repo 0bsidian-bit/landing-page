@@ -36,6 +36,10 @@ const MAX_REDIRECTS: u32 = 3; // image proxy: hops followed, each checked agains
 const SUGGEST_API: &str = "https://duckduckgo.com/ac/?type=list&q=";
 pub const SUGGEST_MAX_CHARS: usize = 100; // longer is more likely a pasted passage than a search
 const SUGGESTIONS: usize = 8;
+const ICON_API: &str = "https://www.google.com/s2/favicons?sz=64&domain=";
+/// The favicon service gives mail.google.com the plain Google "G", so Gmail's own is named here
+const GMAIL_ICON: &str = "https://ssl.gstatic.com/ui/v1/icons/mail/rfr/gmail.ico";
+pub const ICON_TTL_S: u32 = 7 * 86400;
 
 // ---------- upstream requests ----------
 
@@ -900,6 +904,7 @@ pub enum Plan<R> {
     List(Source),
     /// `GET /api/wallpaper/image`: built by [`image`], cached at the edge
     Image(Source, String),
+    Icon(String),
 }
 
 pub fn plan<R>(method: &str, url: &str) -> Result<Plan<R>, Thrown> {
@@ -931,7 +936,80 @@ pub fn plan<R>(method: &str, url: &str) -> Result<Plan<R>, Thrown> {
                 None => Plan::Reply(error("Unknown photo", 400)),
             })
         }
+        "/api/icon" => Ok(match param(&params, "host").and_then(icon_host) {
+            Some(host) => Plan::Icon(host),
+            None => Plan::Reply(error("Unknown site", 400)),
+        }),
         _ => Ok(Plan::Reply(error("Not found", 404))),
+    }
+}
+
+/// A public site's name, lower-cased: letters, digits and hyphens in dotted labels, ending in
+/// a word. IP addresses, ports, paths and single-label names are refused.
+pub fn icon_host(host: &str) -> Option<String> {
+    let host = host.to_ascii_lowercase();
+    let label = |l: &str| {
+        !l.is_empty()
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+            && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    let ends_in_word = host
+        .rsplit('.')
+        .next()
+        .is_some_and(|t| t.starts_with(|c: char| c.is_ascii_alphabetic()));
+    (host.len() <= 100 && host.contains('.') && ends_in_word && host.split('.').all(label)).then_some(host)
+}
+
+/// A site's icon, passed through so the browser never asks a third party about a visitor's
+/// shortcuts. One redirect is followed, only to Google's own image host.
+pub async fn icon<U: Upstream>(up: &U, host: &str) -> Reply<U::Response> {
+    let mut url = match host {
+        "mail.google.com" | "gmail.com" => GMAIL_ICON.to_string(),
+        _ => format!("{ICON_API}{host}"),
+    };
+    let mut followed = false;
+    let found = loop {
+        let request = Fetch {
+            method: "GET",
+            url: url.clone(),
+            accept: "image/*",
+            user_agent: Some(USER_AGENT),
+            manual_redirect: true,
+        };
+        let Ok(res) = up.fetch(request).await else {
+            return error("Icon service unavailable", 502);
+        };
+        if followed || !(300..400).contains(&res.status()) {
+            break res;
+        }
+        let target = res
+            .header("location")
+            .and_then(|l| Url::parse(&url).ok()?.join(&l).ok())
+            .filter(|u| u.scheme() == "https" && u.host_str().is_some_and(|h| h.ends_with(".gstatic.com")));
+        let Some(target) = target else {
+            return error("No icon", 404);
+        };
+        url = target.to_string();
+        followed = true;
+    };
+    let content_type = found.header("content-type").unwrap_or_default();
+    let icon_type = is_image_type(&content_type)
+        || ["image/x-icon", "image/vnd.microsoft.icon"]
+            .iter()
+            .any(|t| content_type.eq_ignore_ascii_case(t));
+    if !found.ok() || !icon_type {
+        return error("No icon", 404);
+    }
+    Reply {
+        status: 200,
+        headers: vec![
+            ("content-type", content_type),
+            ("cache-control", format!("public, max-age={ICON_TTL_S}")),
+            ("x-content-type-options", "nosniff".to_string()),
+            ("x-robots-tag", "noindex".to_string()),
+        ],
+        body: Body::Upstream(found),
     }
 }
 
@@ -1009,6 +1087,7 @@ mod host_tests {
 pub fn cache_key<R>(request_url: &str, plan: &Plan<R>) -> Option<String> {
     let params: Vec<(&str, &str)> = match plan {
         Plan::Reply(_) => return None,
+        Plan::Icon(host) => vec![("host", host)],
         Plan::List(source) => vec![("source", source.name())],
         Plan::Image(source, upstream) => vec![("source", source.name()), ("upstream", upstream)],
     };
@@ -1140,6 +1219,28 @@ mod suggest_tests {
         let long = "a".repeat(SUGGEST_MAX_CHARS + 1);
         for query in ["  ", long.as_str()] {
             assert_eq!(block_on(suggest(&Fake(200, "[]"), query)).status, 400);
+        }
+    }
+}
+
+#[cfg(test)]
+mod icon_tests {
+    use super::icon_host;
+
+    #[test]
+    fn only_public_site_names_are_looked_up() {
+        assert_eq!(icon_host("Mail.Google.com").as_deref(), Some("mail.google.com"));
+        for bad in [
+            "localhost",
+            "127.0.0.1",
+            "a.com/x",
+            "a.com:80",
+            "a..com",
+            "-a.com",
+            "a.com&sz=1",
+            "",
+        ] {
+            assert_eq!(icon_host(bad), None, "{bad}");
         }
     }
 }
