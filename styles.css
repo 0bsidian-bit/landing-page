@@ -623,6 +623,8 @@ button, a, input, textarea, select { touch-action: manipulation; }
   margin: 0.13em 0 0 -0.045em;
   font-family: var(--font-display);
   font-weight: 700;
+  /* Text-size drawing of Bodoni: at display optical sizes the hairlines vanish into the picture */
+  font-variation-settings: 'opsz' 18;
   font-size: clamp(112px, min(36vh, 23vw), 440px);
   line-height: 0.8;
   letter-spacing: -0.03em;
@@ -1612,12 +1614,14 @@ kbd {
 
   .masthead { flex-wrap: wrap; }
   .views { margin-right: 0; margin-left: auto; padding-left: 0; border-left: 0; gap: 16px; }
+  /* One row on phones; wraps only if it truly cannot fit */
   .index {
     width: 100%;
     flex-wrap: wrap;
-    gap: 2px 16px;
+    justify-content: space-between;
+    gap: 2px 8px;
   }
-  .index-link { letter-spacing: 0.12em; }
+  .index-link { letter-spacing: 0.06em; }
   .index-value,
   .index-rule,
   .index-icon { display: none; }
@@ -1626,7 +1630,7 @@ kbd {
   .search { gap: 10px; }
   .search-icon { width: 20px; height: 20px; }
   .search input { font-size: 24px; }
-  .engine-name { display: none; }
+  .engine-name { font-size: 11px; }
   .shortcut-form input,
   .shortcut-form #shortcutUrl { width: 100%; }
   .quote blockquote { font-size: 19px; }

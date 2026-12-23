@@ -1,12 +1,12 @@
 // The service worker's own global scope (the WebWorker lib types `self` as a plain worker)
 declare const self: ServiceWorkerGlobalScope;
 
-const CACHE = '0bsidian-v17';
+const CACHE = '0bsidian-v18';
 // Exact URLs, query strings included, so a new ?v= in index.html fetches fresh copies
 const SHELL: readonly string[] = [
   '/',
-  '/styles.css?v=20',
-  '/app.js?v=18',
+  '/styles.css?v=21',
+  '/app.js?v=19',
   '/boot.js?v=2',
   '/favicon.svg?v=2',
   '/favicon.ico?v=2',

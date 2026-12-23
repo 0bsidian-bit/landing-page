@@ -2133,7 +2133,8 @@ class Wallpaper {
     if (captionTitle) captionTitle.textContent = img ? (img.title || 'Picture of the day') : this.scenery.scene.label;
     if (captionText) {
       captionText.textContent = img
-        ? [img.caption, img.credit].filter(Boolean).join(' ')
+        // NASA's text opens with its own "Explanation:" heading, which says nothing here
+        ? [img.caption?.replace(/^\s*Explanation:\s*/i, ''), img.credit].filter(Boolean).join(' ')
         : `${this.scenery.scene.caption} Painted in your browser.`;
     }
     if (captionLink) {
