@@ -19,3 +19,11 @@
 
 /icons/*
   Cache-Control: public, max-age=604800
+
+# no-transform stops Cloudflare adding its analytics and bot-check scripts to the pages:
+# the site promises neither, and the content security policy blocked them anyway
+/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/about
+  Cache-Control: public, max-age=0, must-revalidate, no-transform

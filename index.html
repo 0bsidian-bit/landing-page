@@ -12,10 +12,10 @@
 <meta property="og:site_name" content="lokeshtewari.uk">
 <meta property="og:title" content="0bsidian · Dr. Lokesh Tewari">
 <meta property="og:description" content="A free search homepage set on a new space picture every day, by Dr. Lokesh Tewari.">
-<meta property="og:image" content="https://lokeshtewari.uk/icons/share.jpg">
+<meta property="og:image" content="https://lokeshtewari.uk/icons/share.jpg?v=3">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="0bsidian, a search homepage by Dr. Lokesh Tewari">
+<meta property="og:image:alt" content="0bsidian, a search homepage">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="0bsidian · Dr. Lokesh Tewari">
 <meta name="twitter:description" content="A free search homepage set on a new space picture every day, by Dr. Lokesh Tewari.">
@@ -31,9 +31,9 @@
 <meta name="apple-mobile-web-app-title" content="0bsidian">
 <link rel="preload" href="/fonts/bodoni-moda.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/styles.css?v=24">
+<link rel="stylesheet" href="/styles.css?v=26">
 <script src="/boot.js?v=2"></script>
-<script src="/app.js?v=22" defer></script>
+<script src="/app.js?v=24" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -92,6 +92,7 @@
           <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
           <input type="search" id="searchInput" role="combobox" aria-autocomplete="list" aria-controls="suggestList" aria-expanded="false" placeholder="Search or type a URL" spellcheck="false" enterkeyhint="search" aria-label="Search the web">
           <label class="engine" title="Search with">
+            <span class="engine-icon" id="engineIcon" aria-hidden="true"></span>
             <span class="engine-name" id="engineName">Google</span>
             <select id="searchEngine" aria-label="Search engine"></select>
           </label>
@@ -111,7 +112,7 @@
       </section>
 
       <section class="clock" id="clockView" aria-label="Time and date">
-        <p class="phase-line"><span class="phase-name" id="clockDay">today</span><span class="phase-sep" aria-hidden="true">/</span><span id="clockDate"></span><span class="phase-sep" id="clockSep" aria-hidden="true" hidden>/</span><span id="clockMeridiem" hidden></span><span class="phase-sep" id="countdownSep" aria-hidden="true" hidden>/</span><span id="countdownText" hidden></span></p>
+        <p class="date-line" id="clockDate"></p>
         <div class="timer-digits" id="clockDigits">00:00</div>
       </section>
 
@@ -170,11 +171,6 @@
         <h3 class="label">Home</h3>
         <label class="toggle-row" for="setClock24"><span>24-hour clock</span><input type="checkbox" id="setClock24" class="switch"></label>
         <label class="toggle-row" for="setNewTab"><span>Open searches in a new tab</span><input type="checkbox" id="setNewTab" class="switch"></label>
-        <div class="text-row">
-          <label for="setCountName">Count down to</label>
-          <input type="text" id="setCountName" maxlength="24" placeholder="e.g. Exam day" autocomplete="off">
-          <input type="date" id="setCountDate" aria-label="Countdown date">
-        </div>
       </section>
 
       <section class="group">
@@ -225,7 +221,7 @@
       <div class="prose">
         <p>A search homepage set on a new picture every day, from NASA's astronomy archive or Bing. Search the web, get suggestions as you type, keep your shortcuts and add shortcodes for the sites you search most.</p>
         <h3>Privacy</h3>
-        <p>Shortcuts, shortcodes, settings and recent searches are saved in this browser. Searches go straight from your browser to the search engine you pick. While suggestions are on, what you type is also passed through this site's server to DuckDuckGo. There's no sign-up, analytics, ads or cookies. Pictures are fetched by this site's server and passed on to you, so your browser never connects to NASA or Microsoft.</p>
+        <p>Shortcuts, shortcodes, settings and recent searches are saved in this browser. Searches go straight from your browser to the search engine you pick. While suggestions are on, what you type is also passed through this site's server to DuckDuckGo. Icons for your shortcuts are looked up the same way, by the site's name only, from Google. There's no sign-up, analytics, ads or cookies. Pictures are fetched by this site's server and passed on to you, so your browser never connects to NASA or Microsoft.</p>
         <h3>Made by</h3>
         <p><a href="/about">Dr. Lokesh Tewari</a>, a medical doctor. Find Dr. Tewari <a href="https://www.linkedin.com/in/lokesh-tewari777/" target="_blank" rel="noopener me">on LinkedIn</a>, and the code <a href="https://github.com/0bsidian-bit/landing-page" target="_blank" rel="noopener">on GitHub</a>.</p>
       </div>

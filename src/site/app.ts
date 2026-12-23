@@ -89,8 +89,6 @@ interface HomePrefs {
   links: Shortcut[];
   clock24: boolean;
   newTab: boolean;
-  countName: string;
-  countDate: string;
   seeded?: number | boolean;
 }
 
@@ -1155,6 +1153,22 @@ const DEFAULT_SHORTCUTS: readonly Shortcut[] = [
 const COMMON_TLDS = new Set(('com net org edu gov mil int info biz dev app xyz site online store tech blog '
   + 'page cloud art design news shop live wiki social email link one top fun club space world').split(' '));
 
+// The site's icon, fetched through the worker. Hidden until it arrives, so the monogram or
+// glyph behind it shows when there is none.
+function siteIcon(url: string): HTMLImageElement | null {
+  let host = '';
+  try { host = new URL(url.replace('%s', '')).hostname; } catch { return null; }
+  const img = document.createElement('img');
+  img.className = 'site-icon';
+  img.alt = '';
+  img.width = img.height = 28;
+  img.decoding = 'async';
+  img.addEventListener('load', () => img.classList.add('is-loaded'));
+  img.addEventListener('error', () => img.remove());
+  img.src = `/api/icon?host=${encodeURIComponent(host)}`;
+  return img;
+}
+
 class Home {
   prefs: HomePrefs;
   form: HTMLFormElement | null;
@@ -1172,13 +1186,14 @@ class Home {
   active = -1; // the highlighted row, or -1 for the typed text
   typed = '';
   suggestTimer: number | undefined;
-  suggestAbort: AbortController | undefined;
+  asked = 0; // counts questions sent, so a slow old answer can't replace a newer one
+  answered = 0;
+  closedAt = 0; // answers to questions up to this one arrive after the list was closed
+  answers = new Map<string, string[]>(); // this visit's answers, for backspacing and retyping
+  webWords = ''; // the words the web rows on screen were suggested for
   clock: {
     digits: HTMLElement | null;
-    day: HTMLElement | null;
     date: HTMLElement | null;
-    sep: HTMLElement | null;
-    meridiem: HTMLElement | null;
   };
 
   constructor() {
@@ -1186,7 +1201,7 @@ class Home {
     // Saved fields are trusted as before; the engine and the links are checked below
     this.prefs = {
       engine: 'google', links: [], clock24: !hourCycle.startsWith('h1'), newTab: false,
-      countName: '', countDate: '', suggest: true, remember: true, codes: [],
+      suggest: true, remember: true, codes: [],
       ...fieldsOf(Store.get(HOME_KEY, {}))
     } as HomePrefs;
     if (!isKey(ENGINES, this.prefs.engine)) this.prefs.engine = 'google';
@@ -1219,10 +1234,7 @@ class Home {
     this.linkUrlHint = this.linkUrl?.placeholder;
     this.clock = {
       digits: byId('clockDigits'),
-      day: byId('clockDay'),
-      date: byId('clockDate'),
-      sep: byId('clockSep'),
-      meridiem: byId('clockMeridiem')
+      date: byId('clockDate')
     };
 
     const { input, engineSelect } = this;
@@ -1240,6 +1252,23 @@ class Home {
       this.input?.focus();
     });
 
+    this.form?.addEventListener('click', (e) => {
+      if (e.target instanceof Element && !e.target.closest('input, button, select, label')) input?.focus();
+    });
+    // Another open tab saved something: take it, so this tab can't write old settings over it
+    window.addEventListener('storage', (e) => {
+      if (e.key === HOME_KEY) {
+        this.prefs = { ...this.prefs, ...fieldsOf(Store.get(HOME_KEY, {})) } as HomePrefs;
+        this.renderEngine();
+        this.renderLinks();
+        this.renderCodes();
+        this.tickClock();
+      } else if (e.key === RECENT_KEY) {
+        const recent = Store.get(RECENT_KEY, []);
+        this.recent = (Array.isArray(recent) ? recent : []).filter((q): q is string => typeof q === 'string').slice(0, MAX_RECENT);
+      }
+    });
+
     this.form?.addEventListener('submit', (e) => {
       e.preventDefault();
       this.go(false);
@@ -1253,6 +1282,7 @@ class Home {
       } else if (e.key === 'Escape') {
         if (input.value) input.value = '';
         else input.blur();
+        this.renderTarget();
       }
     });
 
@@ -1274,12 +1304,6 @@ class Home {
       newTab.addEventListener('change', () => { this.prefs.newTab = newTab.checked; this.save(); });
     }
 
-    const text = (id: string, key: 'countName' | 'countDate', after: () => void): void => {
-      const el = byId<HTMLInputElement>(id);
-      if (!el) return;
-      el.value = typeof this.prefs[key] === 'string' ? this.prefs[key] : '';
-      el.addEventListener('input', () => { this.prefs[key] = el.value.trim(); this.save(); after(); });
-    };
     const flag = (id: string, key: 'suggest' | 'remember', after: () => void): void => {
       const el = byId<HTMLInputElement>(id);
       if (!el) return;
@@ -1294,27 +1318,19 @@ class Home {
       this.saveCode();
     });
     this.setupSuggestions();
+    // Coming back with the Back button gives an empty box
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted && this.input) {
+        this.input.value = '';
+        this.renderTarget();
+      }
+    });
     this.renderCodes();
 
-    text('setCountName', 'countName', () => this.tickClock());
-    text('setCountDate', 'countDate', () => this.tickClock());
 
     this.renderEngine();
     this.renderLinks();
     this.startClock();
-  }
-
-  // "Exam in 43 days", from the name and date in settings; nothing once the day has passed
-  countdownText(): string {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(this.prefs.countDate || '');
-    if (!m) return '';
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const days = Math.round((new Date(+m[1], +m[2] - 1, +m[3]).getTime() - today.getTime()) / 86400000);
-    if (!(days >= 0)) return '';
-    const name = this.prefs.countName || 'the day';
-    if (days === 0) return `${name} is today`;
-    return days === 1 ? `${name} tomorrow` : `${name} in ${days} days`;
   }
 
   save(): void {
@@ -1325,9 +1341,27 @@ class Home {
     this.input?.focus();
   }
 
+  // Where Enter would go: the selected engine, or the site a "!code" at the start names
+  renderTarget(): void {
+    const code = /^!([a-z0-9]+)(\s|$)/i.exec(this.input?.value.trimStart() ?? '')?.[1]?.toLowerCase();
+    const own = code ? this.prefs.codes.find(c => c.code === code) : undefined;
+    const bang = code && isKey(BANGS, code) ? BANGS[code] : undefined;
+    const engine = ENGINES[bang ?? this.prefs.engine];
+    const label = own ? `!${own.code}` : engine.label;
+    const url = own?.url ?? engine.url;
+    if (this.engineName) this.engineName.textContent = label;
+    this.engineName?.parentElement?.classList.toggle('is-bang', !!(own || bang));
+    const slot = byId('engineIcon');
+    if (slot && slot.dataset.url !== url) {
+      slot.dataset.url = url;
+      const icon = siteIcon(url);
+      slot.replaceChildren(...(icon ? [icon] : []));
+    }
+  }
+
   renderEngine(): void {
     if (this.engineSelect) this.engineSelect.value = this.prefs.engine;
-    if (this.engineName) this.engineName.textContent = ENGINES[this.prefs.engine].label;
+    this.renderTarget();
     if (this.input) this.input.setAttribute('aria-label', `Search ${ENGINES[this.prefs.engine].label}, or type an address`);
   }
 
@@ -1369,10 +1403,11 @@ class Home {
     }
     const url = this.urlFor(query);
     this.closeSuggestions();
-    if (!Home.addressFrom(query)) this.remember(query);
+    if (!Home.addressFrom(query) && !/^![a-z0-9]+$/i.test(query)) this.remember(query);
     if (newTab || this.prefs.newTab) {
       window.open(url, '_blank', 'noopener');
       input.value = '';
+      this.renderTarget();
     } else {
       window.location.href = url;
     }
@@ -1380,6 +1415,12 @@ class Home {
 
   // "!yt lofi" or a shortcode of your own searches that site once; an address opens it
   urlFor(query: string): string {
+    const alone = /^!([a-z0-9]+)$/i.exec(query)?.[1]?.toLowerCase();
+    if (alone) {
+      const site = this.prefs.codes.find(c => c.code === alone)?.url ?? (isKey(BANGS, alone) ? ENGINES[BANGS[alone]].url : '');
+      const home = site && Home.normalizeUrl(site);
+      if (home) return new URL(home).origin + '/';
+    }
     const bang = /^!([a-z0-9]+)\s+(.+)$/i.exec(query);
     if (bang) {
       const name = bang[1].toLowerCase();
@@ -1407,7 +1448,7 @@ class Home {
   setupSuggestions(): void {
     const input = this.input;
     if (!input || !this.suggestList) return;
-    input.addEventListener('input', () => this.suggest());
+    input.addEventListener('input', () => { this.renderTarget(); this.suggest(); });
     // An empty box shows recent searches when asked for, not just because it has focus
     input.addEventListener('pointerdown', () => { if (!input.value) this.suggest(); });
     input.addEventListener('blur', () => this.closeSuggestions());
@@ -1417,36 +1458,59 @@ class Home {
 
   suggest(): void {
     const typed = this.input?.value.trim() ?? '';
-    const lower = typed.toLowerCase();
     clearTimeout(this.suggestTimer);
-    this.suggestAbort?.abort();
-    const recent = this.recent
+    const bang = /^(![a-z0-9]+\s+)(.*)$/i.exec(typed);
+    const words = bang ? bang[2] : typed;
+    const ask = this.prefs.suggest && !!words && !words.startsWith('!')
+      && words.length <= MAX_SUGGEST_QUERY && !Home.addressFrom(words);
+    const known = ask ? this.answers.get(words) : undefined;
+    if (known) {
+      this.showWeb(typed, bang?.[1] ?? '', words, known);
+      return;
+    }
+    // Until the answer lands, keep the last one's rows while the words only grow or shrink,
+    // so the list doesn't blink shut between letters
+    const related = ask && !!this.webWords && (words.startsWith(this.webWords) || this.webWords.startsWith(words));
+    const kept = related ? this.rows.filter(r => !r.recent) : [];
+    this.showSuggestions([...this.recentRows(typed), ...kept].slice(0, MAX_RECENT));
+    if (!ask) return;
+    this.suggestTimer = setTimeout(() => this.fetchWeb(words), 40);
+  }
+
+  recentRows(typed: string): Suggestion[] {
+    const lower = typed.toLowerCase();
+    return this.recent
       .filter(q => q.toLowerCase().includes(lower) && q !== typed)
       .slice(0, typed ? 3 : MAX_RECENT)
       .map(q => ({ text: q, recent: true }));
-    // Keep the web rows that still match while the new ones are on their way
-    const kept = typed ? this.rows.filter(r => !r.recent && r.text.toLowerCase().includes(lower)) : [];
-    this.showSuggestions([...recent, ...kept]);
+  }
 
-    const bang = /^(![a-z0-9]+\s+)(.*)$/i.exec(typed);
-    const words = bang ? bang[2] : typed;
-    if (!this.prefs.suggest || !words || words.startsWith('!') || words.length > MAX_SUGGEST_QUERY || Home.addressFrom(words)) return;
-    this.suggestTimer = setTimeout(() => {
-      this.suggestAbort = new AbortController();
-      // Posted, so the words stay out of address logs
-      fetch('/api/suggest', { method: 'POST', body: words, signal: this.suggestAbort.signal })
-        .then(res => res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`)))
-        .then((data: { suggestions?: unknown }) => {
-          if (document.activeElement !== this.input || this.input?.value.trim() !== typed) return;
-          const seen = new Set(recent.map(r => r.text.toLowerCase()));
-          const web = (Array.isArray(data.suggestions) ? data.suggestions : [])
-            .filter((q): q is string => typeof q === 'string')
-            .map(q => ({ text: (bang?.[1] ?? '') + q, recent: false }))
-            .filter(r => !seen.has(r.text.toLowerCase()));
-          this.showSuggestions([...recent, ...web].slice(0, MAX_RECENT));
-        })
-        .catch(() => {}); // suggestions are a convenience; searching still works without them
-    }, 140);
+  fetchWeb(words: string): void {
+    const n = ++this.asked;
+    // Posted, so the words stay out of address logs
+    fetch('/api/suggest', { method: 'POST', body: words })
+      .then(res => res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`)))
+      .then((data: { suggestions?: unknown }) => {
+        const found = (Array.isArray(data.suggestions) ? data.suggestions : [])
+          .filter((q): q is string => typeof q === 'string');
+        this.answers.set(words, found);
+        // Overtaken, closed or being arrowed through: leave the list as it is
+        if (n <= this.answered || n <= this.closedAt || this.active >= 0 || document.activeElement !== this.input) return;
+        const typed = this.input?.value.trim() ?? '';
+        const bang = /^(![a-z0-9]+\s+)(.*)$/i.exec(typed);
+        if (!(bang ? bang[2] : typed).startsWith(words)) return;
+        this.answered = n;
+        this.showWeb(typed, bang?.[1] ?? '', words, found);
+      })
+      .catch(() => {}); // suggestions are a convenience; searching still works without them
+  }
+
+  showWeb(typed: string, prefix: string, words: string, found: string[]): void {
+    const recent = this.recentRows(typed);
+    const seen = new Set(recent.map(r => r.text.toLowerCase()));
+    const web = found.map(q => ({ text: prefix + q, recent: false })).filter(r => !seen.has(r.text.toLowerCase()));
+    this.webWords = words;
+    this.showSuggestions([...recent, ...web].slice(0, MAX_RECENT));
   }
 
   showSuggestions(rows: Suggestion[]): void {
@@ -1463,8 +1527,11 @@ class Home {
       const text = document.createElement('span');
       text.className = 'suggestion-text';
       text.textContent = row.text;
-      li.appendChild(text);
-      li.addEventListener('click', () => this.pick(row.text, false));
+      const glyph = document.createElement('span');
+      glyph.className = 'suggestion-glyph';
+      glyph.setAttribute('aria-hidden', 'true');
+      li.append(glyph, text);
+      li.addEventListener('click', (e) => this.pick(row.text, e.metaKey || e.ctrlKey || e.shiftKey));
       if (row.recent) {
         const del = document.createElement('button');
         del.type = 'button';
@@ -1481,13 +1548,20 @@ class Home {
       return li;
     }));
     list.hidden = !rows.length;
+    // End the list above the on-screen keyboard
+    const view = window.visualViewport;
+    if (view && rows.length) {
+      const room = view.offsetTop + view.height - list.getBoundingClientRect().top - 8;
+      list.style.maxHeight = `${Math.max(132, Math.min(380, room))}px`;
+    }
     this.input?.setAttribute('aria-expanded', String(!!rows.length));
     this.input?.removeAttribute('aria-activedescendant');
   }
 
   closeSuggestions(): void {
     clearTimeout(this.suggestTimer);
-    this.suggestAbort?.abort();
+    this.closedAt = this.asked;
+    this.webWords = '';
     this.showSuggestions([]);
   }
 
@@ -1508,6 +1582,7 @@ class Home {
       const count = this.rows.length + 1;
       this.active = ((this.active + 1 + (e.key === 'ArrowDown' ? 1 : -1) + count) % count) - 1;
       input.value = this.active < 0 ? this.typed : this.rows[this.active].text;
+      this.renderTarget();
       this.suggestList?.querySelectorAll('.suggestion').forEach((li, i) => li.setAttribute('aria-selected', String(i === this.active)));
       if (this.active < 0) input.removeAttribute('aria-activedescendant');
       else input.setAttribute('aria-activedescendant', `suggestion${this.active}`);
@@ -1548,7 +1623,8 @@ class Home {
         this.save();
         this.renderCodes();
       });
-      li.append(code, url, del);
+      const icon = siteIcon(c.url);
+      li.append(...(icon ? [icon] : []), code, url, del);
       return li;
     }));
   }
@@ -1585,8 +1661,15 @@ class Home {
       const a = document.createElement('a');
       a.href = link.url;
       a.rel = 'noopener';
-      a.textContent = link.name;
-      a.dataset.initial = link.name.trim().charAt(0).toUpperCase(); // the tile's monogram
+      const tile = document.createElement('span');
+      tile.className = 'tile';
+      tile.dataset.initial = link.name.trim().charAt(0).toUpperCase(); // until the icon arrives
+      const icon = siteIcon(link.url);
+      if (icon) tile.appendChild(icon);
+      const name = document.createElement('span');
+      name.className = 'shortcut-name';
+      name.textContent = link.name;
+      a.append(tile, name);
       a.title = i < 9 ? `${link.url} (Alt+${i + 1})` : link.url;
       const del = document.createElement('button');
       del.className = 'delete-btn';
@@ -1596,6 +1679,15 @@ class Home {
         this.prefs.links.splice(i, 1);
         this.save();
         this.renderLinks();
+        window.app?.toast('Removed.', link.name, {
+          label: 'Undo',
+          run: () => {
+            if (this.prefs.links.length >= MAX_SHORTCUTS) return;
+            this.prefs.links.splice(i, 0, link);
+            this.save();
+            this.renderLinks();
+          }
+        });
       });
       li.append(a, del);
       return li;
@@ -1604,7 +1696,12 @@ class Home {
       const li = document.createElement('li');
       const add = document.createElement('button');
       add.className = 'shortcut-add';
-      add.textContent = this.prefs.links.length ? 'Add' : 'Add a shortcut';
+      const plus = document.createElement('span');
+      plus.className = 'tile tile--add';
+      const label = document.createElement('span');
+      label.className = 'shortcut-name';
+      label.textContent = this.prefs.links.length ? 'Add' : 'Add a shortcut';
+      add.append(plus, label);
       add.addEventListener('click', () => this.openLinkForm());
       li.appendChild(add);
       items.push(li);
@@ -1673,24 +1770,9 @@ class Home {
     const now = new Date();
     const mins = String(now.getMinutes()).padStart(2, '0');
     let hours = now.getHours();
-    let meridiem = '';
-    if (!this.prefs.clock24) {
-      meridiem = hours < 12 ? 'am' : 'pm';
-      hours = hours % 12 || 12;
-    }
+    if (!this.prefs.clock24) hours = hours % 12 || 12;
     DOMUtils.setDigits(this.clock.digits, `${this.prefs.clock24 ? String(hours).padStart(2, '0') : hours}:${mins}`);
-    if (this.clock.day) this.clock.day.textContent = now.toLocaleDateString([], { weekday: 'long' });
-    if (this.clock.date) this.clock.date.textContent = now.toLocaleDateString([], { day: 'numeric', month: 'long' });
-    if (this.clock.meridiem) {
-      this.clock.meridiem.hidden = !meridiem;
-      this.clock.meridiem.textContent = meridiem;
-    }
-    if (this.clock.sep) this.clock.sep.hidden = !meridiem;
-    const countdown = this.countdownText();
-    const countEl = byId('countdownText');
-    const countSep = byId('countdownSep');
-    if (countEl) { countEl.hidden = !countdown; countEl.textContent = countdown; }
-    if (countSep) countSep.hidden = !countdown;
+    if (this.clock.date) this.clock.date.textContent = now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
   }
 }
 
@@ -1750,7 +1832,7 @@ class App {
   }
 
   // A short note at the top of the screen; lead is set in italic display type
-  toast(lead: string, text: string): void {
+  toast(lead: string, text: string, action?: { label: string; run: () => void }): void {
     const zone = byId('toastZone');
     if (!zone) return;
     const el = document.createElement('div');
@@ -1758,6 +1840,14 @@ class App {
     const em = document.createElement('em');
     em.textContent = lead;
     el.append(em, document.createTextNode(` ${text}`));
+    if (action) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-action';
+      btn.textContent = action.label;
+      btn.addEventListener('click', () => { action.run(); el.remove(); });
+      el.append(btn);
+    }
     zone.append(el);
     while (zone.children.length > 3) zone.firstElementChild?.remove();
     setTimeout(() => {
