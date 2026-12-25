@@ -94,6 +94,7 @@ html {
 
 body {
   min-height: 100vh;
+  min-height: 100dvh; /* on iOS, 100vh counts the space under Safari's toolbar, which leaves the page scrollable */
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-ui);
@@ -1137,6 +1138,8 @@ kbd {
   .shortcut-form #shortcutUrl { width: 100%; }
 
   .clock-digits { font-size: clamp(84px, 29vw, 170px); }
+  /* Air between the time and the search bar, less of it on the shortest screens */
+  .clock { margin-bottom: clamp(8px, calc((100dvh - 600px) * 0.5), 24px); }
 
   .caption-text { display: none; }
 
@@ -1173,8 +1176,29 @@ kbd {
   .toast { text-align: center; }
   @keyframes toastIn { from { opacity: 0; transform: translateY(8px); } }
 
+  /* Tighter, so the About popup fits a phone with the browser's bars showing */
+  .panel { gap: 14px; padding: 24px 24px 20px; }
+  .prose { font-size: 15px; line-height: 1.55; }
+  .prose h3 { margin-top: 2px; }
+
   /* Keep iOS from zooming into focused inputs */
   input, textarea, select { font-size: 16px !important; }
+}
+
+/* A phone on its side: about 300px tall, so the search and shortcuts need the room */
+@media (orientation: landscape) and (max-height: 500px) {
+  .app { padding-top: max(8px, env(safe-area-inset-top, 0px)); }
+  .poster { gap: 6px; padding-top: 4px; }
+  .home { gap: 10px; }
+  .date-line { margin-bottom: 0; font-size: 14px; }
+  .clock { margin-bottom: 4px; }
+  .clock-digits, .clock .clock-digits { font-size: 60px; }
+  .search { height: 48px; }
+  .tile { width: 44px; height: 44px; border-radius: 13px; }
+  .tile .site-icon { top: 8px; left: 8px; }
+  .shortcut a, .shortcut-add { gap: 4px; }
+  .shortcuts-row:empty { min-height: 66px; }
+  .sheet { top: 8px; bottom: 8px; z-index: 60; }
 }
 
 /* While suggestions are open, everything under them steps back */
