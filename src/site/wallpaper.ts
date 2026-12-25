@@ -23,6 +23,7 @@ export class Wallpaper {
   current: Picture | null = null;
   currentSrc: string | null = null;
   gridBuilt = false;
+  asked = 0; // pictures asked for, so a slow earlier one can't replace a later one
   gridWanted = false; // the sheet has been opened, so keep the thumbnails up to date
   gridSource: WallSourceId | null = null;
   loadedDay?: string | null; // the day the lists were fetched
@@ -98,6 +99,19 @@ export class Wallpaper {
       this.applyDim();
       const stats = this.current && this.stats[this.current.id];
       if (stats) this.saveLook(this.applyLook(stats));
+    });
+
+    window.addEventListener('storage', (e) => {
+      if (e.key !== WALL_KEY) return;
+      const before = JSON.stringify([this.prefs.source, this.prefs.preferDark, this.prefs.pick]);
+      const saved = fieldsOf(Store.get(WALL_KEY, {})) as Partial<WallPrefs>;
+      this.prefs = { ...this.prefs, ...saved };
+      if (!isKey(PICTURE_SOURCES, this.prefs.source) && this.prefs.source !== 'scene') this.prefs.source = 'apod';
+      this.syncControls();
+      this.applyDim();
+      if (before === JSON.stringify([this.prefs.source, this.prefs.preferDark, this.prefs.pick])) return;
+      if (this.prefs.source === 'scene') this.useScene();
+      else this.refresh();
     });
 
     this.syncControls();
@@ -397,6 +411,7 @@ export class Wallpaper {
 
   async show(img: Picture, from: WallSourceId = this.prefs.source): Promise<void> {
     const source = this.prefs.source;
+    const turn = ++this.asked;
     // Measured and fetched side by side, so the picture isn't held up by its thumbnail
     const full = async (): Promise<string> => {
       const src = Wallpaper.pickSrc(img);
@@ -410,7 +425,7 @@ export class Wallpaper {
       }
     };
     const [stats, src] = await Promise.all([this.analyze(img), full()]);
-    if (this.prefs.source !== source) return;
+    if (this.prefs.source !== source || turn !== this.asked) return;
     this.current = img;
     this.currentSrc = src;
     this.shownSource = from;

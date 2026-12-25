@@ -30,6 +30,7 @@ const APOD_LISTED: usize = 12;
 const APOD_THUMB: f64 = 480.0; // longest side, in pixels, of each size offered
 const APOD_SD: f64 = 2048.0;
 const APOD_HD: f64 = 3840.0;
+const APOD_PNG: f64 = 1280.0;
 const APOD_PROBES: i32 = 36; // upstream requests allowed while looking them up (Workers cap subrequests at 50)
 const USER_AGENT: &str = "0bsidian/1.0 (+https://lokeshtewari.uk)";
 const MAX_REDIRECTS: u32 = 3; // image proxy: hops followed, each checked against the source's hosts
@@ -712,6 +713,8 @@ pub mod apod {
             }
             let path = format!("/dynamicimage/assets/{rest}");
             url.set_path(&path);
+            // The host can't turn a PNG into anything smaller, so a PNG is asked for at fewer pixels
+            let max = if lower.ends_with(".png") { max.min(APOD_PNG) } else { max };
             let size = js::number_to_string(max);
             url.set_query(Some(&format!("w={size}&h={size}&fit=clip")));
             url.set_fragment(None);

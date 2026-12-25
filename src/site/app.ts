@@ -67,6 +67,8 @@ class App {
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) this.wallpaper.rollover();
     });
+    // And while it stays in view
+    setInterval(() => { if (!document.hidden) this.wallpaper.rollover(); }, 5 * 60000);
   }
 
   // The dashboard lives on a private network, so say what it needs before leaving
@@ -95,10 +97,19 @@ class App {
     }
     zone.append(el);
     while (zone.children.length > 3) zone.firstElementChild?.remove();
-    setTimeout(() => {
+    // Stays while it is pointed at or holds the focus, so Undo can be reached
+    let timer: number | undefined;
+    const leave = (): void => {
       el.classList.add('is-leaving');
       setTimeout(() => el.remove(), 450);
-    }, 5000);
+    };
+    const wait = (): void => { clearTimeout(timer); timer = setTimeout(leave, action ? 10000 : 5000); };
+    const hold = (): void => clearTimeout(timer);
+    el.addEventListener('pointerenter', hold);
+    el.addEventListener('pointerleave', wait);
+    el.addEventListener('focusin', hold);
+    el.addEventListener('focusout', wait);
+    wait();
   }
 
   async copyEmail(btn: HTMLElement): Promise<void> {
@@ -127,6 +138,15 @@ class App {
         if (link) {
           e.preventDefault();
           window.location.href = link.url;
+        }
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
+        const undo = [...document.querySelectorAll<HTMLButtonElement>('.toast-action')].at(-1);
+        const typing = e.target instanceof HTMLInputElement && e.target.value;
+        if (undo && !typing) {
+          e.preventDefault();
+          undo.click();
         }
         return;
       }

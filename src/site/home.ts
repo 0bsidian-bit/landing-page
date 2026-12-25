@@ -50,6 +50,7 @@ export class Home {
   linkUrl: HTMLInputElement | null;
   linkUrlHint: string | undefined;
   editing: Shortcut | null = null; // the shortcut open in the form, or null when adding
+  editingCode: string | null = null; // the shortcode being changed
   suggestList: HTMLElement | null;
   recent: string[];
   rows: Suggestion[] = [];
@@ -108,12 +109,16 @@ export class Home {
       option.textContent = engine.label;
       this.engineSelect?.appendChild(option);
     });
+    // Arrowing through a closed list changes it at every step, so only a pointer moves on to the box
+    let byKey = false;
+    engineSelect?.addEventListener('keydown', () => { byKey = true; });
+    engineSelect?.addEventListener('pointerdown', () => { byKey = false; });
     engineSelect?.addEventListener('change', () => {
       // The options are the engines
       this.prefs.engine = engineSelect.value as EngineId;
       this.save();
       this.renderEngine();
-      this.input?.focus();
+      if (!byKey) this.input?.focus();
     });
 
     this.form?.addEventListener('click', (e) => {
@@ -124,6 +129,7 @@ export class Home {
       if (e.key === HOME_KEY) {
         this.prefs = { ...this.prefs, ...fieldsOf(Store.get(HOME_KEY, {})) } as HomePrefs;
         this.checkPrefs();
+        this.syncSettings();
         this.renderEngine();
         this.renderLinks();
         this.renderCodes();
@@ -220,6 +226,14 @@ export class Home {
     this.prefs.codes = (Array.isArray(this.prefs.codes) ? this.prefs.codes : [])
       .filter((c): c is Shortcode => !!c && typeof c.code === 'string' && !!normalizeUrl(c.url))
       .slice(0, MAX_CODES);
+  }
+
+  syncSettings(): void {
+    const boxes = { setClock24: this.prefs.clock24, setNewTab: this.prefs.newTab, setSuggest: this.prefs.suggest !== false, setRemember: this.prefs.remember !== false };
+    for (const [id, on] of Object.entries(boxes)) {
+      const box = byId<HTMLInputElement>(id);
+      if (box) box.checked = on;
+    }
   }
 
   save(): void {
@@ -472,6 +486,7 @@ export class Home {
         this.prefs.codes = this.prefs.codes.filter(other => other !== c);
         this.save();
         this.renderCodes();
+        byId('codeName')?.focus();
         window.app?.toast('Removed.', `!${c.code}`, {
           label: 'Undo',
           run: () => {
@@ -490,6 +505,7 @@ export class Home {
         const codeEl = byId<HTMLInputElement>('codeName');
         const urlEl = byId<HTMLInputElement>('codeUrl');
         if (!codeEl || !urlEl) return;
+        this.editingCode = c.code;
         codeEl.value = c.code;
         urlEl.value = c.url;
         urlEl.focus();
@@ -518,7 +534,9 @@ export class Home {
       return;
     }
     const replaced = this.prefs.codes.some(c => c.code === code);
-    this.prefs.codes = [...this.prefs.codes.filter(c => c.code !== code), { code, url }];
+    const old = this.editingCode;
+    this.editingCode = null;
+    this.prefs.codes = [...this.prefs.codes.filter(c => c.code !== code && c.code !== old), { code, url }];
     this.save();
     this.renderCodes();
     codeEl.value = urlEl.value = '';
@@ -557,6 +575,7 @@ export class Home {
         this.prefs.links.splice(i, 1);
         this.save();
         this.renderLinks();
+        this.list?.querySelectorAll<HTMLElement>('.shortcut a, .shortcut-add')[i]?.focus();
         window.app?.toast('Removed.', link.name, {
           label: 'Undo',
           run: () => {
@@ -620,8 +639,14 @@ export class Home {
   }
 
   // One place earlier or later in the row
+  // Found by address, since another tab's save replaces the objects
+  editingIndex(): number {
+    const { editing } = this;
+    return editing ? this.prefs.links.findIndex(l => l.url === editing.url) : -1;
+  }
+
   moveLink(step: -1 | 1): void {
-    const from = this.editing ? this.prefs.links.indexOf(this.editing) : -1;
+    const from = this.editingIndex();
     const to = from + step;
     if (from < 0 || to < 0 || to >= this.prefs.links.length) return;
     const [link] = this.prefs.links.splice(from, 1);
@@ -632,8 +657,13 @@ export class Home {
 
   closeLinkForm(): void {
     if (!this.linkForm || !this.list) return;
+    const hadFocus = this.linkForm.contains(document.activeElement);
     this.linkForm.hidden = true;
     this.list.hidden = false;
+    // Back to the tile that was open, or to "Add"
+    const at = this.editing ? this.prefs.links.findIndex(l => l.url === this.editing?.url) : -1;
+    const back = this.list.querySelectorAll<HTMLElement>('.shortcut a')[at] ?? this.list.querySelector<HTMLElement>('.shortcut-add');
+    if (hadFocus) back?.focus();
   }
 
   saveLink(): void {
@@ -647,7 +677,7 @@ export class Home {
     }
     const name = this.linkName.value.trim() || new URL(url).hostname.replace(/^www\./, '');
     const saved = { name: name.slice(0, 24), url };
-    const at = this.editing ? this.prefs.links.indexOf(this.editing) : -1;
+    const at = this.editingIndex();
     const twin = this.prefs.links.find((l, i) => i !== at && normalizeUrl(l.url) === url);
     if (twin) {
       this.closeLinkForm();

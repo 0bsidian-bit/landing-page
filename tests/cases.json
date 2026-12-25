@@ -4881,7 +4881,7 @@
     "https://assets.science.nasa.gov/content/dam/science/a.png",
     2048
    ],
-   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a.png?w=2048&h=2048&fit=clip\""
+   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a.png?w=1280&h=1280&fit=clip\""
   },
   {
    "fn": "sized",
@@ -4889,7 +4889,7 @@
     "https://assets.science.nasa.gov/content/dam/science/a.png",
     3840
    ],
-   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a.png?w=3840&h=3840&fit=clip\""
+   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a.png?w=1280&h=1280&fit=clip\""
   },
   {
    "fn": "sized",

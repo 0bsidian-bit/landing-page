@@ -498,7 +498,7 @@ button, a, input, textarea, select { touch-action: manipulation; }
   display: grid;
   place-items: center;
   border-radius: 18px;
-  background: rgba(250, 249, 246, 0.92);
+  background: #fff; /* many site icons come on white, which would show as a square on anything else */
   color: #17161b;
   font-family: var(--font-display);
   font-size: 26px;
@@ -1213,8 +1213,7 @@ kbd {
 }
 
 .caption-credit { font-size: 12px; line-height: 1.4; color: var(--ink-2); }
-.caption-title,
-.caption-credit {
+.caption-title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -1269,3 +1268,14 @@ kbd {
   transition: opacity 0.25s ease;
 }
 body:has(.sheet.open) .app::after { opacity: 1; }
+
+/* Phones have room for two lines of credit; the Picture sheet has all of it */
+@media (max-width: 720px) {
+  .caption-credit {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+}

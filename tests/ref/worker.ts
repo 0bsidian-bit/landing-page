@@ -307,7 +307,9 @@ class Apod {
     if (url.pathname.startsWith("/content/dam/")) {
       if (!/\.(jpe?g|png)$/i.test(url.pathname)) return image;
       url.pathname = url.pathname.replace("/content/dam/", "/dynamicimage/assets/");
-      url.search = `?w=${max}&h=${max}&fit=clip`;
+      // The host can't turn a PNG into anything smaller, so a PNG is asked for at fewer pixels
+      const size = /\.png$/i.test(url.pathname) ? Math.min(max, 1280) : max;
+      url.search = `?w=${size}&h=${size}&fit=clip`;
       url.hash = "";
       return url.toString();
     }

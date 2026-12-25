@@ -131,3 +131,21 @@ test('a recent search is forgotten with Shift+Delete', async () => {
   assert.deepEqual(errors, []);
   await close();
 });
+
+test('arrow keys on the engine list keep focus there', async () => {
+  const { page, close } = await open();
+  await page.focus('#searchEngine');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await focused(page), 'searchEngine');
+  await close();
+});
+
+test('a removed shortcut comes back with Ctrl+Z', async () => {
+  const { page, close } = await open();
+  await page.getByRole('button', { name: 'Remove YouTube' }).focus();
+  await page.keyboard.press('Enter');
+  assert.equal((await names(page)).includes('YouTube'), false);
+  await page.keyboard.press('Control+z');
+  assert.equal((await names(page))[0], 'YouTube');
+  await close();
+});

@@ -1,0 +1,25 @@
+HTTP/1.1 200 Connection Established
+
+HTTP/2 200 
+content-type: image/png
+date: Fri, 25 Dec 2026 05:43:37 GMT
+cache-control: max-age=43200,stale-while-revalidate=300,stale-if-error=300
+cross-origin-embedder-policy: require-corp
+cross-origin-opener-policy: same-origin
+cross-origin-resource-policy: cross-origin
+origin-agent-cluster: ?1
+referrer-policy: no-referrer
+strict-transport-security: max-age=15552000; includeSubDomains
+x-content-type-options: nosniff
+x-dns-prefetch-control: off
+x-download-options: noopen
+x-frame-options: SAMEORIGIN
+x-permitted-cross-domain-policies: none
+x-xss-protection: 0
+access-control-allow-origin: *
+x-cache: Miss from cloudfront
+via: 1.1 ea0f86c249e022d5015ce79f54e723d0.cloudfront.net (CloudFront)
+x-amz-cf-pop: IAD12-P1
+x-amz-cf-id: AS5oW9zPeS_eOCNIGTleybzjIZgSui8ck5R9yxelS-590SRCLqjBCg==
+age: 0
+
