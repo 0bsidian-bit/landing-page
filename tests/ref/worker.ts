@@ -301,7 +301,17 @@ class Apod {
   static sized(image: string, max: number): string {
     let url: URL;
     try { url = new URL(image); } catch { return image; }
-    if (url.hostname !== "assets.science.nasa.gov" || !url.pathname.startsWith("/dynamicimage/")) return image;
+    if (url.hostname !== "assets.science.nasa.gov") return image;
+    // Originals under /content/dam/ are served as uploaded, often several times larger than
+    // they need to be. The same file under /dynamicimage/ is re-encoded and never scaled up.
+    if (url.pathname.startsWith("/content/dam/")) {
+      if (!/\.(jpe?g|png)$/i.test(url.pathname)) return image;
+      url.pathname = url.pathname.replace("/content/dam/", "/dynamicimage/assets/");
+      url.search = `?w=${max}&h=${max}&fit=clip`;
+      url.hash = "";
+      return url.toString();
+    }
+    if (!url.pathname.startsWith("/dynamicimage/")) return image;
     const w = Number(url.searchParams.get("w")) || 0;
     const h = Number(url.searchParams.get("h")) || 0;
     if (w > 0 && h > 0) {

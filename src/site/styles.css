@@ -25,11 +25,10 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* Layout: the picture fills the screen and the essentials stack in the middle of it: the
-   time in huge Bodoni numerals with search and shortcuts (or the timer's controls) under it,
-   on frosted glass. The photo's caption sits bottom-left like a museum label, and a hairline along the bottom edge is the session's
-   worldline. Tools open as solid printed sheets from the right.
-   app.js reads each photo and sets data-tone (light or dark text) and --accent from it. */
+/* Layout: the picture fills the screen; the clock, search and shortcuts stack in the middle of it,
+   on frosted glass. The photo's caption sits bottom-left like a museum label. Tools open as solid
+   printed sheets from the right.
+   The page script reads each photo and sets data-tone (light or dark text) and --accent from it. */
 :root {
   color-scheme: dark;
 
@@ -171,9 +170,7 @@ button, a, input, textarea, select { touch-action: manipulation; }
   background: rgba(0, 0, 0, var(--dim, 0));
 }
 
-/* The soft print: unobserved, grey and out of focus */
-
-/* The sharp print fades in as the session is observed */
+/* The painted scene fades in once drawn */
 .scene--sharp.is-ready { opacity: 1; }
 :root[data-wall="on"] .wall--sharp { opacity: 1; }
 
@@ -213,6 +210,8 @@ button, a, input, textarea, select { touch-action: manipulation; }
 }
 
 .brand {
+  min-height: 32px;
+  min-width: 32px;
   display: inline-flex;
   align-items: center;
   gap: 14px;
@@ -281,6 +280,7 @@ button, a, input, textarea, select { touch-action: manipulation; }
 
 /* The date over the clock */
 .date-line {
+  min-height: 1.5em; /* holds its place until the date is written */
   margin-bottom: 6px;
   font-size: 16px;
   font-weight: 550;
@@ -467,6 +467,7 @@ button, a, input, textarea, select { touch-action: manipulation; }
   gap: 16px 8px;
 }
 .shortcuts-row li { position: relative; width: 84px; }
+.shortcuts-row:empty { min-height: 84px; } /* holds its place until the page script fills it */
 .shortcut a,
 .shortcut-add {
   width: 100%;
@@ -619,15 +620,13 @@ button, a, input, textarea, select { touch-action: manipulation; }
   gap: 4px 16px;
   margin-top: 6px;
 }
-.caption-links a { font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.caption-links a { font-size: 13px; padding: 3px 0; }
 .caption-links a {
   color: var(--ink-2);
   text-decoration: none;
   transition: color 0.2s;
 }
 .caption-links a:hover { color: var(--ink); }
-
-/* The worldline: elapsed share of the phase along the bottom edge */
 
 /* ── Toasts ──────────────────────────────────────────────────────────────── */
 
@@ -918,7 +917,8 @@ kbd {
 .btn--primary:hover { border-color: var(--accent); filter: brightness(1.08); }
 
 .delete-btn {
-  width: 22px;
+  width: 24px;
+  min-height: 24px;
   align-self: center;
   font-size: 17px;
   line-height: 1;
@@ -1134,7 +1134,11 @@ kbd {
   .shortcuts-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; max-width: 340px; }
   .shortcuts-row li, .shortcuts-row li.shortcut-edit-row { width: auto; }
   .shortcuts-row li.shortcut-edit-row { grid-column: 1 / -1; }
+  .shortcuts-row:empty { min-height: 235px; }
   .caption { justify-self: center; text-align: center; }
+  /* One line, so a long picture title can't push the page up when it arrives */
+  .caption { width: 100%; }
+  .caption-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .caption-links { justify-content: center; }
   .shortcut-form input,
   .shortcut-form #shortcutUrl { width: 100%; }
@@ -1183,7 +1187,7 @@ kbd {
 .shortcut-form,
 .caption { transition: opacity 0.25s ease; }
 .app:has(#suggestList:not([hidden])) .shortcuts-row,
-.app:has(#suggestList:not([hidden])) .caption { opacity: 0.25; }
+.app:has(#suggestList:not([hidden])) .caption { opacity: 0; visibility: hidden; }
 
 /* One arrival: the time, then the search, then the shortcuts */
 .clock,

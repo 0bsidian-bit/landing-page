@@ -4820,6 +4820,126 @@
    "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a.jpg?w=3840&h=2880\""
   },
   {
+   "fn": "sized",
+   "args": [
+    "https://assets.science.nasa.gov/content/dam/science/a.jpg",
+    480
+   ],
+   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a.jpg?w=480&h=480&fit=clip\""
+  },
+  {
+   "fn": "sized",
+   "args": [
+    "https://assets.science.nasa.gov/content/dam/science/a.jpg",
+    2048
+   ],
+   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a.jpg?w=2048&h=2048&fit=clip\""
+  },
+  {
+   "fn": "sized",
+   "args": [
+    "https://assets.science.nasa.gov/content/dam/science/a.jpg",
+    3840
+   ],
+   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a.jpg?w=3840&h=3840&fit=clip\""
+  },
+  {
+   "fn": "sized",
+   "args": [
+    "https://assets.science.nasa.gov/content/dam/science/a.JPEG?x=1#f",
+    480
+   ],
+   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a.JPEG?w=480&h=480&fit=clip\""
+  },
+  {
+   "fn": "sized",
+   "args": [
+    "https://assets.science.nasa.gov/content/dam/science/a.JPEG?x=1#f",
+    2048
+   ],
+   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a.JPEG?w=2048&h=2048&fit=clip\""
+  },
+  {
+   "fn": "sized",
+   "args": [
+    "https://assets.science.nasa.gov/content/dam/science/a.JPEG?x=1#f",
+    3840
+   ],
+   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a.JPEG?w=3840&h=3840&fit=clip\""
+  },
+  {
+   "fn": "sized",
+   "args": [
+    "https://assets.science.nasa.gov/content/dam/science/a.png",
+    480
+   ],
+   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a.png?w=480&h=480&fit=clip\""
+  },
+  {
+   "fn": "sized",
+   "args": [
+    "https://assets.science.nasa.gov/content/dam/science/a.png",
+    2048
+   ],
+   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a.png?w=2048&h=2048&fit=clip\""
+  },
+  {
+   "fn": "sized",
+   "args": [
+    "https://assets.science.nasa.gov/content/dam/science/a.png",
+    3840
+   ],
+   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a.png?w=3840&h=3840&fit=clip\""
+  },
+  {
+   "fn": "sized",
+   "args": [
+    "https://assets.science.nasa.gov/content/dam/science/a.gif",
+    480
+   ],
+   "json": "\"https://assets.science.nasa.gov/content/dam/science/a.gif\""
+  },
+  {
+   "fn": "sized",
+   "args": [
+    "https://assets.science.nasa.gov/content/dam/science/a.gif",
+    2048
+   ],
+   "json": "\"https://assets.science.nasa.gov/content/dam/science/a.gif\""
+  },
+  {
+   "fn": "sized",
+   "args": [
+    "https://assets.science.nasa.gov/content/dam/science/a.gif",
+    3840
+   ],
+   "json": "\"https://assets.science.nasa.gov/content/dam/science/a.gif\""
+  },
+  {
+   "fn": "sized",
+   "args": [
+    "https://assets.science.nasa.gov/content/dam/science/a%20b.jpg",
+    480
+   ],
+   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a%20b.jpg?w=480&h=480&fit=clip\""
+  },
+  {
+   "fn": "sized",
+   "args": [
+    "https://assets.science.nasa.gov/content/dam/science/a%20b.jpg",
+    2048
+   ],
+   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a%20b.jpg?w=2048&h=2048&fit=clip\""
+  },
+  {
+   "fn": "sized",
+   "args": [
+    "https://assets.science.nasa.gov/content/dam/science/a%20b.jpg",
+    3840
+   ],
+   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/science/a%20b.jpg?w=3840&h=3840&fit=clip\""
+  },
+  {
    "fn": "market",
    "args": [
     {

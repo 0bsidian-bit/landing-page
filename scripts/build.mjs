@@ -1,11 +1,14 @@
-// Writes the files the site serves (app.js, boot.js, sw.js) from their TypeScript in src/.
-// Each file is compiled on its own, not bundled, so it stays a plain script like before.
+// Writes the files the site serves (app.js, boot.js, sw.js, styles.css) from src/.
+// Each script is bundled with what it imports into one plain, minified script.
 // The worker is Rust (src/worker), built by scripts/build-worker.sh.
 import { build } from 'esbuild';
 
 await build({
   entryPoints: ['src/site/app.ts', 'src/site/boot.ts', 'src/sw/sw.ts'],
   outdir: '.',
+  bundle: true,
+  format: 'iife',
+  minify: true,
   entryNames: '[name]',
   target: 'es2022',
   charset: 'utf8',
@@ -18,4 +21,12 @@ await build({
       verbatimModuleSyntax: true,
     },
   },
+});
+
+// Fonts are served as they are, so their addresses stay as written
+await build({
+  entryPoints: ['src/site/styles.css'],
+  outfile: 'styles.css',
+  minify: true,
+  logLevel: 'warning',
 });

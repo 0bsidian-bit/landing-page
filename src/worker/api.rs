@@ -700,7 +700,24 @@ pub mod apod {
         let Ok(mut url) = Url::parse(image) else {
             return image.to_string();
         };
-        if url.host_str() != Some("assets.science.nasa.gov") || !url.path().starts_with("/dynamicimage/") {
+        if url.host_str() != Some("assets.science.nasa.gov") {
+            return image.to_string();
+        }
+        // Originals under /content/dam/ are served as uploaded, often several times larger than
+        // they need to be. The same file under /dynamicimage/ is re-encoded and never scaled up.
+        if let Some(rest) = url.path().strip_prefix("/content/dam/") {
+            let lower = rest.to_ascii_lowercase();
+            if ![".jpg", ".jpeg", ".png"].iter().any(|end| lower.ends_with(end)) {
+                return image.to_string();
+            }
+            let path = format!("/dynamicimage/assets/{rest}");
+            url.set_path(&path);
+            let size = js::number_to_string(max);
+            url.set_query(Some(&format!("w={size}&h={size}&fit=clip")));
+            url.set_fragment(None);
+            return url.to_string();
+        }
+        if !url.path().starts_with("/dynamicimage/") {
             return image.to_string();
         }
         let mut params = search_params(url.query().unwrap_or(""));

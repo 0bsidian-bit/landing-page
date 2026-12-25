@@ -138,6 +138,8 @@ const sizedUrls = [
   "https://science.nasa.gov/dynamicimage/a.jpg?w=4000&h=3000", "https://assets.science.nasa.gov/other/a.jpg?w=4000&h=3000",
   "not a url", `${big}?w=12px&h=10`, `${big}??w=4000&h=3000`, `${big}?w=4000&h=3000&`, `${big}?w=1_000&h=10`, `${big}?w=0b101&h=0o7`, `${big}?w=%E2%80%A84000&h=3000`,
 ];
+const dam = "https://assets.science.nasa.gov/content/dam/science/a";
+sizedUrls.push(`${dam}.jpg`, `${dam}.JPEG?x=1#f`, `${dam}.png`, `${dam}.gif`, `${dam}%20b.jpg`);
 for (const u of sizedUrls) for (const max of [480, 2048, 3840]) rec("sized", [u, max], () => Apod.sized(u, max));
 
 for (const m of ["en-US", "en-GB", "EN-us", "en-USA", "", "xx-YY", 5, null]) {

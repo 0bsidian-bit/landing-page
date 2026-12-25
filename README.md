@@ -24,6 +24,7 @@ Everything a visitor saves (shortcuts, shortcodes, settings, recent searches) st
 | `POST /api/suggest` | Search suggestions for the words in the body (same-site only) | none |
 | `GET /api/wallpaper/image?source=…` | One image passed through from NASA or Bing | 7 days |
 
+- **Smaller pictures:** NASA originals are asked for through its image host at the size needed.
 - **NASA:** read from `science.nasa.gov/wp-json/wp/v2/apod-basic`. Each candidate image is checked with `HEAD`, falling back to the day's `apod.nasa.gov` page; the checks stay under Workers' 50-subrequest limit. Images are requested at 480, 2048 and 3840 px.
 - **Bing:** read from `bing.com/HPImageArchive.aspx` for the last 8 days (region set by `BING_MARKET`). Images are fetched by `OHR.` id at fixed sizes.
 - **Image proxy:** only `nasa.gov` hosts and `www.bing.com` are allowed. Redirects are followed one hop at a time (at most 3), each re-checked. Only JPEG, PNG, WebP, GIF and AVIF are passed on.
@@ -37,8 +38,11 @@ Everything a visitor saves (shortcuts, shortcodes, settings, recent searches) st
 |---|---|
 | **Site** | |
 | `index.html`, `about.html`, `404.html`, `about.css` | Pages; `404.html` is served for unknown addresses |
-| `styles.css` | Styles; `data-tone="light"` flips the tokens for bright pictures |
-| `src/site/app.ts` → `app.js` | Everything in the browser |
+| `src/site/styles.css` → `styles.css` | Styles; `data-tone="light"` flips the tokens for bright pictures |
+| `src/site/app.ts` → `app.js` | Starts the page; bundles the modules below |
+| `src/site/home.ts`, `search.ts` | Search bar, suggestions, shortcuts, clock; `search.ts` is what typed text does |
+| `src/site/wallpaper.ts`, `scenery.ts` | Picture of the day and the painted scenes |
+| `src/site/ui.ts`, `store.ts`, `types.ts` | Popups and sheets, saved settings, shared shapes |
 | `src/site/boot.ts` → `boot.js` | Re-applies the last picture's colours before first paint |
 | `src/sw/sw.ts` → `sw.js` | Offline app shell |
 | `_headers` | Security headers and the CSP (same-origin only) |
@@ -55,10 +59,12 @@ Everything a visitor saves (shortcuts, shortcodes, settings, recent searches) st
 | `src/*/tsconfig.json` | Strict type checking for the page and the service worker |
 | `tests/parity.rs`, `tests/cases.json` | Replays the TypeScript worker's recorded behaviour against the Rust one |
 | `tests/ref/` | That TypeScript worker and the recorder |
+| `tests/search.test.mjs` | What the search bar does with addresses, bangs and shortcodes |
+| `.github/workflows/check.yml` | Type check, build and tests on every pull request |
 
 ## Maintenance notes
 
-- After changing `styles.css`, `app.ts` or `boot.ts`: bump its `?v=` in `index.html` and in `sw.ts`, and bump `CACHE` in `sw.ts`.
+- After changing anything in `src/site/` (or `about.css`): bump its `?v=` in `index.html` and in `sw.ts`, and bump `CACHE` in `sw.ts`.
 - After changing the shape of the picture list: bump `PICTURE_FEED_VERSION` in `app.ts`.
 - After changing the default shortcuts (`DEFAULT_SHORTCUTS` in `app.ts`): bump `DEFAULT_SHORTCUTS_VERSION` so existing browsers pick them up once.
 - To change what the API does on purpose: make the change in `tests/ref/worker.ts`, re-record (`node tests/ref/build-ref.mjs && node tests/ref/record.mjs`), then change the Rust until `npm test` passes. The recording is the spec.
@@ -70,14 +76,14 @@ Needs Node and [Rust](https://rustup.rs) (the version in `rust-toolchain.toml` i
 ```bash
 npm install
 npx wrangler dev   # site and API at http://localhost:8787, with real pictures
-npm test           # the API against tests/cases.json
+npm test           # the API and the search bar
 ```
 
 Pushing to `main` deploys through Cloudflare Workers Builds, which installs Rust for the build.
 
-Edit the files in `src/`, not `app.js`, `boot.js` or `sw.js`: those three are generated and not committed. Wrangler runs `npm run build` before every `wrangler dev` and deploy, and `wrangler dev` rebuilds when `src/` changes.
+Edit the files in `src/`, not `app.js`, `boot.js`, `sw.js` or `styles.css`: those four are generated and not committed. Wrangler runs `npm run build` before every `wrangler dev` and deploy, and `wrangler dev` rebuilds when `src/` changes.
 
-- `npm run build`: type-checks the page and service worker, writes `app.js`, `boot.js` and `sw.js`, then builds the Rust worker into `build/`. Any error stops the build, and so the deploy.
+- `npm run build`: type-checks the page and service worker, writes `app.js`, `boot.js`, `sw.js` and `styles.css`, then builds the Rust worker into `build/`. Any error stops the build, and so the deploy.
 - `npm test` (`cargo test`): replays 681 function results and 69 whole requests recorded from the TypeScript worker, byte for byte, including each request's cache key and split emoji.
 - `.assetsignore` keeps sources, configs, tests and build output (`src/`, `scripts/`, `tests/`, `build/`, `target/`, Cargo and npm files) out of the served files.
 
