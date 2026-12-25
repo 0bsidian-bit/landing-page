@@ -1,7 +1,7 @@
 import type { EngineId, HomePrefs, Shortcode, Shortcut, Suggestion } from './types';
 import { fieldsOf, HOME_KEY, RECENT_KEY, Store, byId, isKey } from './store';
 import { DOMUtils } from './ui';
-import { BANGS, ENGINES, addressFrom, normalizeUrl, urlFor } from './search';
+import { BANGS, ENGINES, addressFrom, normalizeUrl, urlFor, webAddress } from './search';
 
 // ── Home: search, shortcuts and the clock ────────────────────────────────────
 
@@ -49,6 +49,7 @@ export class Home {
   linkName: HTMLInputElement | null;
   linkUrl: HTMLInputElement | null;
   linkUrlHint: string | undefined;
+  editing: Shortcut | null = null; // the shortcut open in the form, or null when adding
   suggestList: HTMLElement | null;
   recent: string[];
   rows: Suggestion[] = [];
@@ -159,6 +160,8 @@ export class Home {
       e.preventDefault();
       this.saveLink();
     });
+    byId('shortcutLeft')?.addEventListener('click', () => this.moveLink(-1));
+    byId('shortcutRight')?.addEventListener('click', () => this.moveLink(1));
     document.getElementById('shortcutCancel')?.addEventListener('click', () => this.closeLinkForm());
     this.linkForm?.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.closeLinkForm(); });
 
@@ -459,7 +462,7 @@ export class Home {
     const raw = urlEl.value.trim();
     // Checked as a URL, but kept as written so %s survives
     const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-    if (!/^[a-z0-9]{1,12}$/.test(code) || !raw.includes('.') || !normalizeUrl(url)) {
+    if (!/^[a-z0-9]{1,12}$/.test(code) || !webAddress(url)) {
       note.textContent = 'Use a short code of letters or numbers, and a web address.';
       return;
     }
@@ -491,6 +494,12 @@ export class Home {
       name.className = 'shortcut-name';
       name.textContent = link.name;
       a.append(tile, name);
+      // While editing, a tile opens its details instead of the site
+      a.addEventListener('click', (e) => {
+        if (!this.list?.classList.contains('is-editing')) return;
+        e.preventDefault();
+        this.openLinkForm(link);
+      });
       a.title = i < 9 ? `${link.url} (Alt+${i + 1})` : link.url;
       const del = document.createElement('button');
       del.className = 'delete-btn';
@@ -523,11 +532,11 @@ export class Home {
       label.className = 'shortcut-name';
       label.textContent = this.prefs.links.length ? 'Add' : 'Add a shortcut';
       add.append(plus, label);
-      add.addEventListener('click', () => this.openLinkForm());
+      add.addEventListener('click', () => this.openLinkForm(null));
       li.appendChild(add);
       items.push(li);
     }
-    // Only shown on touch screens, where it uncovers the remove buttons
+    // Editing: tiles open their details, and on touch screens the remove buttons show
     if (this.prefs.links.length) {
       const row = document.createElement('li');
       row.className = 'shortcut-edit-row';
@@ -546,14 +555,28 @@ export class Home {
   }
 
   // The shortcut form, its fields and the list are on the page together
-  openLinkForm(): void {
+  openLinkForm(link: Shortcut | null): void {
     if (!this.linkForm || !this.list || !this.linkName || !this.linkUrl) return;
+    this.editing = link;
     this.linkForm.hidden = false;
     this.list.hidden = true;
-    this.linkName.value = '';
-    this.linkUrl.value = '';
+    this.linkName.value = link?.name ?? '';
+    this.linkUrl.value = link?.url ?? '';
     this.linkUrl.placeholder = this.linkUrlHint ?? '';
+    const moves = byId('shortcutMoves');
+    if (moves) moves.hidden = !link;
     this.linkName.focus();
+  }
+
+  // One place earlier or later in the row
+  moveLink(step: -1 | 1): void {
+    const from = this.editing ? this.prefs.links.indexOf(this.editing) : -1;
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= this.prefs.links.length) return;
+    const [link] = this.prefs.links.splice(from, 1);
+    this.prefs.links.splice(to, 0, link);
+    this.save();
+    this.renderLinks();
   }
 
   closeLinkForm(): void {
@@ -564,7 +587,7 @@ export class Home {
 
   saveLink(): void {
     if (!this.linkUrl || !this.linkName) return;
-    const url = normalizeUrl(this.linkUrl.value);
+    const url = webAddress(this.linkUrl.value.trim());
     if (!url) {
       this.linkUrl.value = '';
       this.linkUrl.placeholder = 'That address didn’t work';
@@ -572,7 +595,10 @@ export class Home {
       return;
     }
     const name = this.linkName.value.trim() || new URL(url).hostname.replace(/^www\./, '');
-    this.prefs.links.push({ name: name.slice(0, 24), url });
+    const saved = { name: name.slice(0, 24), url };
+    const at = this.editing ? this.prefs.links.indexOf(this.editing) : -1;
+    if (at >= 0) this.prefs.links[at] = saved;
+    else this.prefs.links.push(saved);
     this.save();
     this.closeLinkForm();
     this.renderLinks();

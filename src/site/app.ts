@@ -65,7 +65,7 @@ class App {
 
     // The day may have rolled over while the tab was in the background
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) this.wallpaper.rollover(false);
+      if (!document.hidden) this.wallpaper.rollover();
     });
   }
 

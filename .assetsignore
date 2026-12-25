@@ -16,6 +16,7 @@ wrangler.jsonc
 package.json
 package-lock.json
 README.md
+LICENSE
 .dev.vars*
 .env*
 .claude

@@ -18,7 +18,6 @@ export class DOMUtils {
       nodes.push(doc.createTextNode(part));
     });
     el.replaceChildren(...nodes);
-    el.classList.toggle('is-long', text.length > 5);
   }
 
 }
@@ -117,13 +116,16 @@ export class Sheet {
     this.panel.inert = false;
     this.triggers.forEach(t => t.setAttribute('aria-expanded', 'true'));
     this.onOpen?.();
+    this.panel.querySelector<HTMLElement>('[data-close]')?.focus({ preventScroll: true });
   }
 
   close(): void {
     if (!this.panel) return;
+    const hadFocus = this.panel.contains(document.activeElement);
     this.panel.classList.remove('open');
     this.panel.inert = true;
     this.triggers.forEach(t => t.setAttribute('aria-expanded', 'false'));
+    if (hadFocus) this.triggers[0]?.focus();
   }
 
   toggle(): void { this.isOpen ? this.close() : this.open(); }

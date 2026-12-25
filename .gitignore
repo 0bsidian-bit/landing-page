@@ -16,6 +16,9 @@ node_modules
 /boot.js
 /sw.js
 /styles.css
+/index.html
+/about.html
+/404.html
 
 # Built by `npm run build:worker` (Rust)
 /build/

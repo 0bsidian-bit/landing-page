@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 use worker::{
-    Cache, Context, Env, Fetch as WorkerFetch, Headers, Method, Request, RequestInit, RequestRedirect, Response,
+    Cache, Context, Date, Env, Fetch as WorkerFetch, Headers, Method, Request, RequestInit, RequestRedirect, Response,
     Result, event,
 };
 
@@ -71,8 +71,80 @@ async fn cached<F: Future<Output = Reply<Response>>>(key: String, ctx: &Context,
     Ok(response)
 }
 
+/// The picture list is answered from the cache and refreshed behind the answer once it is
+/// older than [`api::LIST_TTL_S`]; after this long it is fetched afresh while the visitor waits.
+const LIST_STALE_S: u32 = 6 * 3600;
+const STORED_AT: &str = "x-stored-at";
+
+async fn store(key: &str, response: &mut Response) -> Result<()> {
+    let mut copy = response.cloned()?;
+    let headers = copy.headers().clone();
+    headers.set("Cache-Control", &format!("public, max-age={LIST_STALE_S}"))?;
+    headers.set(STORED_AT, &Date::now().as_millis().to_string())?;
+    copy = copy.with_headers(headers);
+    Cache::default().put(key, copy).await
+}
+
+async fn list(key: String, ctx: &Context, source: api::Source, market: Option<Value>) -> Result<Response> {
+    let build = move || async move { api::list(&Net, source, market.as_ref()).await };
+    let cache = Cache::default();
+    if let Some(hit) = cache.get(key.as_str(), false).await? {
+        let headers = hit.headers().clone();
+        let stored = headers.get(STORED_AT)?.and_then(|t| t.parse::<u64>().ok());
+        if stored.is_some_and(|t| Date::now().as_millis().saturating_sub(t) > u64::from(api::LIST_TTL_S) * 1000) {
+            ctx.wait_until(async move {
+                if let Ok(mut fresh) = respond(build().await) {
+                    if (200..=299).contains(&fresh.status_code()) {
+                        let _ = store(&key, &mut fresh).await;
+                    }
+                }
+            });
+        }
+        headers.delete(STORED_AT)?;
+        headers.set("Cache-Control", &format!("public, max-age={}", api::LIST_TTL_S))?;
+        return Ok(hit.with_headers(headers));
+    }
+    let mut response = respond(build().await)?;
+    if (200..=299).contains(&response.status_code()) {
+        store(&key, &mut response).await?;
+    }
+    Ok(response)
+}
+
+/// `_headers` only covers static files, so the API's answers get theirs here
+fn secure(response: Response) -> Result<Response> {
+    let headers = response.headers().clone();
+    headers.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")?;
+    headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")?;
+    headers.set("X-Frame-Options", "DENY")?;
+    headers.set("X-Content-Type-Options", "nosniff")?;
+    headers.set("Referrer-Policy", "strict-origin-when-cross-origin")?;
+    Ok(response.with_headers(headers))
+}
+
+/// A per-address limit on the two routes that pass a visitor's input on to another company.
+/// If the limiter itself fails, the request goes through.
+async fn too_many(request: &Request, env: &Env, path: &str) -> bool {
+    if path != "/api/suggest" && path != "/api/icon" {
+        return false;
+    }
+    let address = request.headers().get("cf-connecting-ip").ok().flatten().unwrap_or_default();
+    match env.rate_limiter("LIMITER") {
+        Ok(limiter) => limiter.limit(format!("{path} {address}")).await.is_ok_and(|outcome| !outcome.success),
+        Err(_) => false,
+    }
+}
+
 #[event(fetch)]
-async fn fetch(mut request: Request, env: Env, ctx: Context) -> Result<Response> {
+async fn fetch(request: Request, env: Env, ctx: Context) -> Result<Response> {
+    let path = request.path();
+    if too_many(&request, &env, &path).await {
+        return secure(Response::error("Too many requests", 429)?);
+    }
+    secure(route(request, env, ctx).await?)
+}
+
+async fn route(mut request: Request, env: Env, ctx: Context) -> Result<Response> {
     let parsed = request.url()?;
     // Before the workers.dev check: suggestions use no edge cache, and previews need them
     if parsed.path() == "/api/suggest" {
@@ -91,7 +163,7 @@ async fn fetch(mut request: Request, env: Env, ctx: Context) -> Result<Response>
         Plan::Reply(reply) => respond(reply),
         Plan::List(source) => {
             let market = env.var("BING_MARKET").ok().map(|v| Value::String(v.to_string()));
-            cached(key, &ctx, api::list(&Net, source, market.as_ref())).await
+            list(key, &ctx, source, market).await
         }
         Plan::Image(source, upstream) => cached(key, &ctx, api::image(&Net, source, upstream)).await,
         Plan::Icon(host) => cached(key, &ctx, api::icon(&Net, &host)).await,
@@ -101,13 +173,15 @@ async fn fetch(mut request: Request, env: Env, ctx: Context) -> Result<Response>
 /// `POST /api/suggest` with the words as the body, so they stay out of URL logs. Only this
 /// site's own pages may ask.
 async fn suggest(request: &mut Request) -> Result<Response> {
+    let own_origin = request.url()?.origin().ascii_serialization();
     let headers = request.headers();
+    let other_origin = headers.get("origin")?.is_some_and(|o| o != own_origin);
     let foreign = headers.get("sec-fetch-site")?.is_some_and(|s| s != "same-origin");
     let oversized = headers
         .get("content-length")?
         .and_then(|l| l.parse::<usize>().ok())
         .is_none_or(|l| l > api::SUGGEST_MAX_CHARS * 4);
-    if request.method() != Method::Post || foreign || oversized {
+    if request.method() != Method::Post || foreign || other_origin || oversized {
         return Response::error("Not allowed", 403);
     }
     let words = request.text().await?;

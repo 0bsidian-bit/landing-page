@@ -36,6 +36,8 @@ export class Wallpaper {
     captionTitle: HTMLElement | null;
     captionText: HTMLElement | null;
     captionLink: HTMLAnchorElement | null;
+    captionCredit: HTMLElement | null;
+    now: HTMLElement | null;
   };
   defaultStatus: string;
   note: string | null = null; // why the picture on screen isn't from the chosen source
@@ -66,7 +68,9 @@ export class Wallpaper {
       status: byId('wallStatus'),
       captionTitle: byId('captionTitle'),
       captionText: byId('captionText'),
-      captionLink: byId<HTMLAnchorElement>('captionLink')
+      captionLink: byId<HTMLAnchorElement>('captionLink'),
+      captionCredit: byId('captionCredit'),
+      now: byId('wallNow')
     };
     this.defaultStatus = this.els.status?.textContent || '';
 
@@ -154,9 +158,9 @@ export class Wallpaper {
     return images;
   }
 
-  // A tab left open overnight: fetch the new day's picture, but not in the middle of a session
-  rollover(busy: boolean): void {
-    if (!this.photoOn || busy || !this.loadedDay || this.loadedDay === new Date().toDateString()) return;
+  // A tab left open overnight: fetch the new day's picture
+  rollover(): void {
+    if (!this.photoOn || !this.loadedDay || this.loadedDay === new Date().toDateString()) return;
     this.lists = {};
     this.loadedDay = null;
     this.gridBuilt = false;
@@ -391,15 +395,19 @@ export class Wallpaper {
 
   async show(img: Picture, from: WallSourceId = this.prefs.source): Promise<void> {
     const source = this.prefs.source;
-    const stats = await this.analyze(img);
-    let src = Wallpaper.pickSrc(img);
-    try {
-      await Wallpaper.loadImage(src);
-    } catch {
-      if (src === img.src.sd) throw new Error('picture failed');
-      src = img.src.sd;
-      await Wallpaper.loadImage(src);
-    }
+    // Measured and fetched side by side, so the picture isn't held up by its thumbnail
+    const full = async (): Promise<string> => {
+      const src = Wallpaper.pickSrc(img);
+      try {
+        await Wallpaper.loadImage(src);
+        return src;
+      } catch {
+        if (src === img.src.sd) throw new Error('picture failed');
+        await Wallpaper.loadImage(img.src.sd);
+        return img.src.sd;
+      }
+    };
+    const [stats, src] = await Promise.all([this.analyze(img), full()]);
     if (this.prefs.source !== source) return;
     this.current = img;
     this.currentSrc = src;
@@ -436,12 +444,14 @@ export class Wallpaper {
     const { captionTitle, captionText, captionLink } = this.els;
     const img = this.current;
     if (captionTitle) captionTitle.textContent = img ? (img.title || 'Picture of the day') : this.scenery.scene.label;
-    if (captionText) {
-      captionText.textContent = img
-        // NASA's text opens with its own "Explanation:" heading, which says nothing here
-        ? [img.caption?.replace(/^\s*Explanation:\s*/i, ''), img.credit].filter(Boolean).join(' ')
-        : `${this.scenery.scene.caption} Painted in your browser.`;
-    }
+    // NASA's text opens with its own "Explanation:" heading, which says nothing here
+    const text = img
+      ? (img.caption?.replace(/^\s*Explanation:\s*/i, '') ?? '')
+      : `${this.scenery.scene.caption} Painted in your browser.`;
+    if (captionText) captionText.textContent = text;
+    if (this.els.captionCredit) this.els.captionCredit.textContent = img?.credit ?? '';
+    // The whole title and credit, for screens too small to show them in the corner
+    if (this.els.now) this.els.now.textContent = img ? [img.title, text, img.credit].filter(Boolean).join(' · ') : '';
     if (captionLink) {
       // Only ever a web address, even if the picture list were tampered with
       const link = typeof img?.link === 'string' && /^https:\/\//i.test(img.link) ? img.link : null;

@@ -72,7 +72,7 @@
   --bg: #e8e6e1;
   --ink: #121114;
   --ink-2: rgba(18, 17, 20, 0.76);
-  --ink-3: rgba(18, 17, 20, 0.56);
+  --ink-3: rgba(18, 17, 20, 0.68);
   --line: rgba(18, 17, 20, 0.16);
   --fill: rgba(18, 17, 20, 0.05);
   --track: rgba(18, 17, 20, 0.18);
@@ -467,7 +467,7 @@ button, a, input, textarea, select { touch-action: manipulation; }
   gap: 16px 8px;
 }
 .shortcuts-row li { position: relative; width: 84px; }
-.shortcuts-row:empty { min-height: 84px; } /* holds its place until the page script fills it */
+.shortcuts-row:empty { min-height: 136px; } /* holds its place until the page script fills it */
 .shortcut a,
 .shortcut-add {
   width: 100%;
@@ -539,9 +539,14 @@ button, a, input, textarea, select { touch-action: manipulation; }
 }
 .shortcut:hover .delete-btn { opacity: 1; }
 /* Touch screens have no hover, so removing is a mode there */
-.shortcuts-row li.shortcut-edit-row { display: none; }
+.shortcuts-row li.shortcut-edit-row { display: flex; justify-content: center; width: 100%; }
+/* With a mouse, "Edit shortcuts" stays out of sight until the shortcuts are in use */
+.shortcuts-row li.shortcut-edit-row { opacity: 0; transition: opacity 0.2s; }
+.shortcuts-row:hover li.shortcut-edit-row,
+.shortcuts-row:focus-within li.shortcut-edit-row,
+.shortcuts-row.is-editing li.shortcut-edit-row { opacity: 1; }
 @media (hover: none) {
-  .shortcuts-row li.shortcut-edit-row { display: flex; justify-content: center; width: 100%; }
+  .shortcuts-row li.shortcut-edit-row { opacity: 1; }
   .shortcut-edit { min-height: 36px; padding: 0 16px; color: var(--ink-3); }
   .shortcut .delete-btn { display: none; }
   .shortcuts-row.is-editing .delete-btn { display: block; opacity: 1; }
@@ -557,7 +562,7 @@ button, a, input, textarea, select { touch-action: manipulation; }
 .shortcut-form input { width: 12em; }
 .shortcut-form #shortcutUrl { width: 18em; }
 
-.clock .timer-digits { font-size: clamp(96px, min(24vh, 21vw), 280px); }
+.clock .clock-digits { font-size: clamp(96px, min(24vh, 21vw), 280px); }
 .clock {
   grid-area: main;
   min-width: 0;
@@ -566,13 +571,10 @@ button, a, input, textarea, select { touch-action: manipulation; }
   align-items: center;
 }
 
-#cycleText { display: inline-block; }
-#cycleText::first-letter { text-transform: uppercase; }
-#clockMeridiem { text-transform: uppercase; }
 
 /* Breaks: breathe with the dot, 4 seconds in and 6 out */
 
-.timer-digits {
+.clock-digits {
   display: flex;
   align-items: baseline;
   margin: 0.13em 0 0;
@@ -587,8 +589,7 @@ button, a, input, textarea, select { touch-action: manipulation; }
   text-shadow: 0 6px 70px rgba(var(--shade-rgb), 0.35);
   white-space: nowrap;
 }
-.timer-digits.is-long { font-size: clamp(96px, min(30vh, 19vw), 370px); }
-.timer-digits .colon {
+.clock-digits .colon {
   color: var(--accent);
   margin: 0 0.01em;
 }
@@ -732,14 +733,6 @@ body:has(.sheet.open) .toast-zone {
   margin-right: -12px;
   padding-right: 12px;
 }
-.sheet-foot {
-  display: flex;
-  align-items: baseline;
-  gap: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-
 .group {
   display: flex;
   flex-direction: column;
@@ -1111,7 +1104,7 @@ kbd {
 @media (max-height: 760px) and (min-width: 721px) {
   .poster { gap: 16px; padding-top: 12px; }
 
-  .clock .timer-digits { font-size: clamp(90px, 20vh, 200px); }
+  .clock .clock-digits { font-size: clamp(90px, 20vh, 200px); }
   .tile { width: 48px; height: 48px; border-radius: 15px; }
   .tile .site-icon { top: 10px; left: 10px; }
   .caption-text { display: none; }
@@ -1136,17 +1129,17 @@ kbd {
   .shortcuts-row li.shortcut-edit-row { grid-column: 1 / -1; }
   .shortcuts-row:empty { min-height: 235px; }
   .caption { justify-self: center; text-align: center; }
-  /* One line, so a long picture title can't push the page up when it arrives */
   .caption { width: 100%; }
-  .caption-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .caption-links { justify-content: center; }
   .shortcut-form input,
   .shortcut-form #shortcutUrl { width: 100%; }
 
-  .timer-digits { font-size: clamp(84px, 29vw, 170px); }
-  .timer-digits.is-long { font-size: clamp(72px, 22vw, 140px); }
+  .clock-digits { font-size: clamp(84px, 29vw, 170px); }
 
   .caption-text { display: none; }
+
+  /* Room for two lines each of title and credit, so nothing moves when a picture arrives */
+  .caption { min-height: 118px; align-content: end; }
 
   .sheet {
     top: auto;
@@ -1215,4 +1208,37 @@ kbd {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+.caption-credit { font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+.caption-title,
+.caption-credit {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.shortcut-moves { display: inline-flex; gap: 8px; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Short phones: tighten up, so the picture's title and credit stay on screen */
+@media (max-width: 720px) and (max-height: 700px) {
+  .poster { gap: 10px; padding-top: 8px; }
+  .home { gap: 14px; }
+  .clock-digits, .clock .clock-digits { font-size: 76px; margin-top: 0; }
+  .date-line { margin-bottom: 0; }
+  .tile { width: 46px; height: 46px; border-radius: 14px; }
+  .tile .site-icon { top: 9px; left: 9px; }
+  .shortcuts-row { row-gap: 8px; }
+  .shortcuts-row:empty { min-height: 191px; }
+  .shortcut-edit { min-height: 28px; }
+  .caption { min-height: 118px; }
 }

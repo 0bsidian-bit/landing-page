@@ -9,6 +9,10 @@
     "watch_dir": "src"
   },
   "compatibility_date": "2026-04-10",
+  // Suggestions and shortcut icons: at most this many a minute from one address
+  "ratelimits": [
+    { "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 300, "period": 60 } }
+  ],
   "observability": {
     "enabled": true
   },

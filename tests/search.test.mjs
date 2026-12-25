@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { build } from 'esbuild';
 
 const { outputFiles } = await build({ entryPoints: ['src/site/search.ts'], bundle: true, format: 'esm', write: false });
-const { addressFrom, normalizeUrl, urlFor } = await import(`data:text/javascript,${encodeURIComponent(outputFiles[0].text)}`);
+const { addressFrom, normalizeUrl, urlFor, webAddress } = await import(`data:text/javascript,${encodeURIComponent(outputFiles[0].text)}`);
 
 const codes = [
   { code: 'bnf', url: 'https://bnf.nice.org.uk/search/?q=%s' },
@@ -44,4 +44,14 @@ test('only web addresses can be saved', () => {
   assert.equal(normalizeUrl('javascript:alert(1)'), null);
   assert.equal(normalizeUrl(`https://a.com/${'x'.repeat(300)}`), null);
   assert.equal(normalizeUrl(42), null);
+});
+
+test('addresses in other alphabets and newer endings open too', () => {
+  assert.equal(go('münchen.de'), 'https://xn--mnchen-3ya.de/');
+  assert.equal(go('example.photography'), 'https://example.photography/');
+});
+
+test('a stray word is not saved as an address', () => {
+  for (const text of ['hello', 'a.b', 'https://x']) assert.equal(webAddress(text), null, text);
+  for (const text of ['uworld.com', 'münchen.de', 'localhost:3000', '10.0.0.1']) assert.ok(webAddress(text), text);
 });

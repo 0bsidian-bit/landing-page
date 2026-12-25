@@ -31,9 +31,9 @@
 <meta name="apple-mobile-web-app-title" content="0bsidian">
 <link rel="preload" href="/fonts/bodoni-moda.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/styles.css?v=28">
-<script src="/boot.js?v=3"></script>
-<script src="/app.js?v=27" defer></script>
+<link rel="stylesheet" href="/styles.css?v=BUILD">
+<script src="/boot.js?v=BUILD"></script>
+<script src="/app.js?v=BUILD" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -85,6 +85,7 @@
     </header>
 
     <main class="poster">
+      <h1 class="visually-hidden">0bsidian search</h1>
       <section class="home" id="homeView" aria-label="Search">
         <div class="search-wrap">
         <form class="search" id="searchForm" role="search" autocomplete="off">
@@ -106,6 +107,10 @@
         <form class="shortcut-form" id="shortcutForm" hidden autocomplete="off">
           <input type="text" id="shortcutName" maxlength="24" placeholder="Name" aria-label="Shortcut name">
           <input type="text" id="shortcutUrl" maxlength="300" placeholder="Address, e.g. uworld.com" aria-label="Shortcut address" inputmode="url">
+          <span class="shortcut-moves" id="shortcutMoves" hidden>
+            <button type="button" class="btn" id="shortcutLeft" aria-label="Move earlier">←</button>
+            <button type="button" class="btn" id="shortcutRight" aria-label="Move later">→</button>
+          </span>
           <button type="submit" class="btn btn--primary">Save</button>
           <button type="button" class="btn" id="shortcutCancel">Cancel</button>
         </form>
@@ -113,12 +118,13 @@
 
       <section class="clock" id="clockView" aria-label="Time and date">
         <p class="date-line" id="clockDate"></p>
-        <div class="timer-digits" id="clockDigits">00:00</div>
+        <div class="clock-digits" id="clockDigits">00:00</div>
       </section>
 
       <aside class="caption" id="caption">
         <p class="caption-title" id="captionTitle">Obsidian</p>
         <p class="caption-text" id="captionText">Built-in scene, painted in your browser.</p>
+        <p class="caption-credit" id="captionCredit"></p>
         <p class="caption-links">
           <a href="#" id="captionLink" target="_blank" rel="noopener" hidden>About this picture</a>
           <a href="#" id="aboutLink">About 0bsidian</a>
@@ -138,6 +144,7 @@
     </header>
     <div class="sheet-scroll">
       <section class="group">
+        <p class="hint" id="wallNow"></p>
         <fieldset class="source-list" id="wallSource">
           <legend class="label">Picture of the day</legend>
           <label class="source-option"><input type="radio" name="wallSource" value="apod"><span class="source-name">Space</span><span class="source-note">NASA's astronomy picture of the day</span></label>

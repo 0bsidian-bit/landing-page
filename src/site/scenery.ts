@@ -34,7 +34,7 @@ export class Scenery {
   onPick: ((id: SceneId) => void) | null = null;
 
   constructor() {
-    this.canvases = [byId<HTMLCanvasElement>('sceneSharp'), byId<HTMLCanvasElement>('sceneSoft')]
+    this.canvases = [byId<HTMLCanvasElement>('sceneSharp')]
       .filter((c): c is HTMLCanvasElement => !!c);
     this.grid = byId('sceneGrid');
     let saved = Store.get(SCENE_KEY, 'forest');
@@ -115,14 +115,7 @@ export class Scenery {
     if (size === this.lastSize) return;
     this.lastSize = size;
     Scenery.paint(first, this.scene, w, h);
-    this.canvases.forEach(c => {
-      if (c !== first) {
-        c.width = first.width;
-        c.height = first.height;
-        c.getContext('2d')?.drawImage(first, 0, 0);
-      }
-      c.classList.add('is-ready');
-    });
+    first.classList.add('is-ready');
   }
 
   static rng(seedText: string): () => number {
