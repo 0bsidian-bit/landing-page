@@ -145,6 +145,14 @@ const Store = {
   }
 };
 
+// While a popup is up, the page behind it can't be clicked or tabbed into. Returns the undo.
+function holdBackground(popup: HTMLElement): () => void {
+  const others = Array.from(document.body.children)
+    .filter((el): el is HTMLElement => el instanceof HTMLElement && el !== popup && el.id !== 'toastZone' && !el.inert);
+  others.forEach(el => { el.inert = true; });
+  return () => others.forEach(el => { el.inert = false; });
+}
+
 function siteConfirm(message: string, { yes = 'Yes' }: { yes?: string } = {}): Promise<boolean> {
   return new Promise(resolve => {
     const overlay = byId('confirmOverlay');
@@ -158,6 +166,7 @@ function siteConfirm(message: string, { yes = 'Yes' }: { yes?: string } = {}): P
     msg.textContent = message;
     yesBtn.textContent = yes;
     overlay.inert = false;
+    const release = holdBackground(overlay);
     overlay.classList.add('open');
     overlay.setAttribute('aria-hidden', 'false');
     setTimeout(() => yesBtn.focus(), 50);
@@ -166,6 +175,7 @@ function siteConfirm(message: string, { yes = 'Yes' }: { yes?: string } = {}): P
       overlay.classList.remove('open');
       overlay.setAttribute('aria-hidden', 'true');
       overlay.inert = true;
+      release();
       yesBtn.removeEventListener('click', onYes);
       cancelBtn.removeEventListener('click', onCancel);
       document.removeEventListener('keydown', onKey, true);
@@ -1084,6 +1094,7 @@ class Sheet {
 class Modal {
   el: HTMLElement | null;
   returnFocus: HTMLElement | null = null;
+  release: (() => void) | null = null;
 
   constructor(id: string, { openers = [] }: { openers?: string[] } = {}) {
     this.el = byId(id);
@@ -1106,6 +1117,7 @@ class Modal {
     if (!el) return;
     this.returnFocus = document.activeElement as HTMLElement | null;
     el.inert = false;
+    this.release ??= holdBackground(el);
     el.classList.add('open');
     el.setAttribute('aria-hidden', 'false');
     setTimeout(() => el.querySelector<HTMLElement>('.panel-actions .btn--primary')?.focus(), 50);
@@ -1116,6 +1128,8 @@ class Modal {
     this.el.classList.remove('open');
     this.el.setAttribute('aria-hidden', 'true');
     this.el.inert = true;
+    this.release?.();
+    this.release = null;
     this.returnFocus?.focus?.();
   }
 }
@@ -1132,7 +1146,7 @@ const ENGINES: Record<EngineId, { label: string; url: string }> = {
 };
 // "!yt lofi" searches YouTube once, whatever engine is selected
 const BANGS: Record<string, EngineId> = { g: 'google', ddg: 'duckduckgo', b: 'bing', pm: 'pubmed', w: 'wikipedia', yt: 'youtube' };
-// The login button: the owner's private dashboard, reachable only over his Tailscale network
+// The login button, in settings: the owner's private dashboard, reachable only over his Tailscale network
 const DASH_URL = 'https://start.lokeshtewari.uk/';
 const MAX_SHORTCUTS = 12;
 const MAX_CODES = 20;

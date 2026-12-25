@@ -36,7 +36,7 @@ Everything a visitor saves (shortcuts, shortcodes, settings, recent searches) st
 | File | Purpose |
 |---|---|
 | **Site** | |
-| `index.html`, `about.html`, `about.css` | Pages |
+| `index.html`, `about.html`, `404.html`, `about.css` | Pages; `404.html` is served for unknown addresses |
 | `styles.css` | Styles; `data-tone="light"` flips the tokens for bright pictures |
 | `src/site/app.ts` → `app.js` | Everything in the browser |
 | `src/site/boot.ts` → `boot.js` | Re-applies the last picture's colours before first paint |

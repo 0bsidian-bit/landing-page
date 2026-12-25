@@ -31,9 +31,9 @@
 <meta name="apple-mobile-web-app-title" content="0bsidian">
 <link rel="preload" href="/fonts/bodoni-moda.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/styles.css?v=26">
+<link rel="stylesheet" href="/styles.css?v=27">
 <script src="/boot.js?v=2"></script>
-<script src="/app.js?v=25" defer></script>
+<script src="/app.js?v=26" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -79,7 +79,6 @@
         <span class="brand-name">0bsidian</span>
       </a>
       <nav class="index" aria-label="Tools">
-        <button class="index-link" id="dashBtn" title="Private dashboard (needs Tailscale)">Log in</button>
         <button class="index-link" id="backgroundBtn" aria-expanded="false" title="Picture of the day">Picture</button>
         <button class="index-link" id="settingsBtn" aria-expanded="false" title="Settings">Settings</button>
       </nav>
@@ -200,6 +199,12 @@
           <div><dt><kbd>Alt 1–9</kbd></dt><dd>Open that shortcut</dd></div>
         </dl>
         <p class="hint">Arrow keys pick a suggestion. <kbd>Ctrl</kbd> or <kbd>⌘</kbd> with <kbd>Enter</kbd> opens a new tab. Bangs: <kbd>!yt</kbd> <kbd>!w</kbd> <kbd>!pm</kbd> <kbd>!g</kbd> <kbd>!ddg</kbd> <kbd>!b</kbd></p>
+      </section>
+
+      <section class="group">
+        <h3 class="label">Private dashboard</h3>
+        <p class="hint">For the site’s owner. Needs Tailscale.</p>
+        <button type="button" class="text-btn" id="dashBtn">Log in</button>
       </section>
     </div>
   </aside>
