@@ -1143,8 +1143,8 @@ kbd {
 
   .caption-text { display: none; }
 
-  /* Room for two lines each of title and credit, so nothing moves when a picture arrives */
-  .caption { min-height: 118px; align-content: end; }
+  /* Room for one line each of title, credit and links, so nothing moves when a picture arrives */
+  .caption { min-height: 68px; justify-content: flex-end; gap: 2px; }
 
   .sheet {
     top: auto;
@@ -1265,7 +1265,6 @@ kbd {
   .shortcuts-row { row-gap: 8px; }
   .shortcuts-row:empty { min-height: 191px; }
   .shortcut-edit { min-height: 28px; }
-  .caption { min-height: 118px; }
 }
 
 .text-btn,
@@ -1293,13 +1292,16 @@ kbd {
 }
 body:has(.sheet.open) .app::after { opacity: 1; }
 
-/* Phones have room for two lines of credit; the Picture sheet has all of it */
+/* On phones the caption is a footnote: a line each, and the Picture sheet has all of it */
 @media (max-width: 720px) {
+  .caption-title { font-size: 14px; -webkit-line-clamp: 1; line-clamp: 1; }
   .caption-credit {
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
     overflow: hidden;
+    font-size: 11px;
   }
+  .caption-links { margin-top: 2px; }
 }
