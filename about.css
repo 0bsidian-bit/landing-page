@@ -183,7 +183,7 @@ section p:last-child { margin-bottom: 0; }
   border-top: 1px solid var(--line);
   color: var(--ink-3);
 }
-.foot a { text-decoration: none; }
+.foot a { text-decoration: underline; }
 
 @media (max-width: 520px) {
   body { font-size: 16px; }

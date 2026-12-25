@@ -30,6 +30,7 @@ const APOD_LISTED: usize = 12;
 const APOD_THUMB: f64 = 480.0; // longest side, in pixels, of each size offered
 const APOD_SD: f64 = 2048.0;
 const APOD_HD: f64 = 3840.0;
+const APOD_PNG: f64 = 1280.0;
 const APOD_PROBES: i32 = 36; // upstream requests allowed while looking them up (Workers cap subrequests at 50)
 const USER_AGENT: &str = "0bsidian/1.0 (+https://lokeshtewari.uk)";
 const MAX_REDIRECTS: u32 = 3; // image proxy: hops followed, each checked against the source's hosts
@@ -700,7 +701,26 @@ pub mod apod {
         let Ok(mut url) = Url::parse(image) else {
             return image.to_string();
         };
-        if url.host_str() != Some("assets.science.nasa.gov") || !url.path().starts_with("/dynamicimage/") {
+        if url.host_str() != Some("assets.science.nasa.gov") {
+            return image.to_string();
+        }
+        // Originals under /content/dam/ are served as uploaded, often several times larger than
+        // they need to be. The same file under /dynamicimage/ is re-encoded and never scaled up.
+        if let Some(rest) = url.path().strip_prefix("/content/dam/") {
+            let lower = rest.to_ascii_lowercase();
+            if ![".jpg", ".jpeg", ".png"].iter().any(|end| lower.ends_with(end)) {
+                return image.to_string();
+            }
+            let path = format!("/dynamicimage/assets/{rest}");
+            url.set_path(&path);
+            // The host can't turn a PNG into anything smaller, so a PNG is asked for at fewer pixels
+            let max = if lower.ends_with(".png") { max.min(APOD_PNG) } else { max };
+            let size = js::number_to_string(max);
+            url.set_query(Some(&format!("w={size}&h={size}&fit=clip")));
+            url.set_fragment(None);
+            return url.to_string();
+        }
+        if !url.path().starts_with("/dynamicimage/") {
             return image.to_string();
         }
         let mut params = search_params(url.query().unwrap_or(""));
@@ -958,7 +978,8 @@ pub fn icon_host(host: &str) -> Option<String> {
         .rsplit('.')
         .next()
         .is_some_and(|t| t.starts_with(|c: char| c.is_ascii_alphabetic()));
-    (host.len() <= 100 && host.contains('.') && ends_in_word && host.split('.').all(label)).then_some(host)
+    let private = [".lan", ".local", ".internal", ".home", ".arpa", ".localhost", ".test"].iter().any(|end| host.ends_with(end));
+    (!private && host.len() <= 100 && host.contains('.') && ends_in_word && host.split('.').all(label)).then_some(host)
 }
 
 /// A site's icon, passed through so the browser never asks a third party about a visitor's
@@ -1015,6 +1036,15 @@ pub async fn icon<U: Upstream>(up: &U, host: &str) -> Reply<U::Response> {
 
 /// Search suggestions for the words in the search bar, passed through so the suggestion
 /// service never sees the visitor's address. Nothing is cached or kept.
+pub fn suggest_refusal(method: &str, site: Option<&str>, origin: Option<&str>, own: &str) -> Option<u16> {
+    if method != "POST" {
+        return Some(405);
+    }
+    // A browser says where the request came from in at least one of these; both must agree
+    let foreign = site.is_some_and(|s| s != "same-origin") || origin.is_some_and(|o| o != own);
+    (foreign || (site.is_none() && origin.is_none())).then_some(403)
+}
+
 pub async fn suggest<U: Upstream>(up: &U, query: &str) -> Reply<U::Response> {
     let query = query.trim();
     if query.is_empty() || query.chars().count() > SUGGEST_MAX_CHARS {
@@ -1199,6 +1229,17 @@ mod suggest_tests {
             panic!("expected text")
         };
         (reply.status, text)
+    }
+
+    #[test]
+    fn only_this_sites_pages_may_ask() {
+        let own = "https://lokeshtewari.uk";
+        assert_eq!(suggest_refusal("GET", Some("same-origin"), None, own), Some(405));
+        assert_eq!(suggest_refusal("POST", Some("same-origin"), Some(own), own), None);
+        assert_eq!(suggest_refusal("POST", None, Some(own), own), None);
+        assert_eq!(suggest_refusal("POST", None, Some("https://evil.example"), own), Some(403));
+        assert_eq!(suggest_refusal("POST", Some("cross-site"), None, own), Some(403));
+        assert_eq!(suggest_refusal("POST", None, None, own), Some(403));
     }
 
     #[test]
