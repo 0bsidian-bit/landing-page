@@ -13,7 +13,10 @@
     "enabled": true
   },
   "assets": {
-    "directory": "."
+    "directory": ".",
+    // Unknown addresses get 404.html; the API still answers for itself
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
   },
   "vars": {
     // Which Bing region's photo of the day to show, e.g. en-US, en-GB, en-IN

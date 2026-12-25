@@ -357,7 +357,8 @@ button, a, input, textarea, select { touch-action: manipulation; }
 .code-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 .code-list .delete-btn { opacity: 1; }
 .code-form { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
-#recentClearBtn { align-self: flex-start; margin-left: 0; }
+#recentClearBtn,
+#dashBtn { align-self: flex-start; margin-left: 0; }
 
 .search {
   display: flex;
