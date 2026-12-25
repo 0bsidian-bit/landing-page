@@ -531,8 +531,8 @@ button, a, input, textarea, select { touch-action: manipulation; }
   position: absolute;
   top: -7px;
   right: 7px;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: 1px solid var(--line);
   border-radius: 50%;
   background: var(--paper);
@@ -621,10 +621,12 @@ button, a, input, textarea, select { touch-action: manipulation; }
   gap: 4px 16px;
   margin-top: 6px;
 }
-.caption-links a { font-size: 13px; padding: 3px 0; }
 .caption-links a {
+  font-size: 13px;
+  padding: 3px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   color: var(--ink-2);
-  text-decoration: none;
   transition: color 0.2s;
 }
 .caption-links a:hover { color: var(--ink); }
@@ -1233,8 +1235,8 @@ kbd {
 @media (max-width: 720px) and (max-height: 700px) {
   .poster { gap: 10px; padding-top: 8px; }
   .home { gap: 14px; }
-  .clock-digits, .clock .clock-digits { font-size: 76px; margin-top: 0; }
-  .date-line { margin-bottom: 0; }
+  .clock-digits, .clock .clock-digits { font-size: 72px; }
+  .date-line { margin-bottom: 2px; }
   .tile { width: 46px; height: 46px; border-radius: 14px; }
   .tile .site-icon { top: 9px; left: 9px; }
   .shortcuts-row { row-gap: 8px; }
@@ -1242,3 +1244,28 @@ kbd {
   .shortcut-edit { min-height: 28px; }
   .caption { min-height: 118px; }
 }
+
+.text-btn,
+.sheet-close { min-height: 24px; }
+.text-btn { text-decoration: underline; text-underline-offset: 3px; }
+.shortcut-edit { text-shadow: 0 1px 8px rgba(var(--shade-rgb), 0.9); color: var(--ink-2); }
+
+/* A fade at the foot of a sheet shows there is more below; the space lets the last row clear it */
+.sheet-scroll {
+  padding-bottom: 32px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+}
+
+/* The page dims behind an open sheet */
+.app::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+body:has(.sheet.open) .app::after { opacity: 1; }

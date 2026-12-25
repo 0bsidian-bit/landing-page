@@ -118,3 +118,16 @@ test('Tab stays out of the page behind a popup', async () => {
   }
   await close();
 });
+
+test('a recent search is forgotten with Shift+Delete', async () => {
+  const { page, errors, close } = await open();
+  await page.evaluate(() => localStorage.setItem('0bsidian_recent_v1', '["old words"]'));
+  await page.reload();
+  await page.locator('#searchInput').click();
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.locator('[role=option] button').count(), 0);
+  await page.keyboard.press('Shift+Delete');
+  assert.equal(await page.evaluate(() => localStorage.getItem('0bsidian_recent_v1')), '[]');
+  assert.deepEqual(errors, []);
+  await close();
+});

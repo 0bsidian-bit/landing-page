@@ -173,16 +173,18 @@ async fn route(mut request: Request, env: Env, ctx: Context) -> Result<Response>
 /// `POST /api/suggest` with the words as the body, so they stay out of URL logs. Only this
 /// site's own pages may ask.
 async fn suggest(request: &mut Request) -> Result<Response> {
-    let own_origin = request.url()?.origin().ascii_serialization();
+    let own = request.url()?.origin().ascii_serialization();
+    let method = request.method().to_string();
     let headers = request.headers();
-    let other_origin = headers.get("origin")?.is_some_and(|o| o != own_origin);
-    let foreign = headers.get("sec-fetch-site")?.is_some_and(|s| s != "same-origin");
-    let oversized = headers
-        .get("content-length")?
-        .and_then(|l| l.parse::<usize>().ok())
-        .is_none_or(|l| l > api::SUGGEST_MAX_CHARS * 4);
-    if request.method() != Method::Post || foreign || other_origin || oversized {
-        return Response::error("Not allowed", 403);
+    let site = headers.get("sec-fetch-site")?;
+    let origin = headers.get("origin")?;
+    if let Some(status) = api::suggest_refusal(&method, site.as_deref(), origin.as_deref(), &own) {
+        return Response::error("Not allowed", status);
+    }
+    // A body longer than any search is turned away unread when it says its length
+    let limit = api::SUGGEST_MAX_CHARS * 4;
+    if headers.get("content-length")?.and_then(|l| l.parse::<usize>().ok()).is_some_and(|l| l > limit) {
+        return Response::error("Too long", 413);
     }
     let words = request.text().await?;
     respond(api::suggest(&Net, &words).await)

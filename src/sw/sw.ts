@@ -2,12 +2,14 @@
 declare const self: ServiceWorkerGlobalScope;
 
 // Filled in by scripts/build.mjs from the files' contents, so no number is bumped by hand
-declare const VERSIONS: { cache: string; styles: string; app: string; boot: string };
+declare const VERSIONS: { cache: string; styles: string; about: string; app: string; boot: string };
 
 const CACHE = `0bsidian-${VERSIONS.cache}`;
 // Exact URLs, query strings included, so a new ?v= in index.html fetches fresh copies
 const SHELL: readonly string[] = [
   '/',
+  '/about',
+  `/about.css?v=${VERSIONS.about}`,
   `/styles.css?v=${VERSIONS.styles}`,
   `/app.js?v=${VERSIONS.app}`,
   `/boot.js?v=${VERSIONS.boot}`,
@@ -41,10 +43,10 @@ self.addEventListener('fetch', e => {
   // Pictures and their list come from the worker, which sets its own caching
   if (url.pathname.startsWith('/api/')) return;
 
-  // Network-first for pages; offline, the saved copy of the homepage
+  // Network-first for pages; offline, the saved copy of that page, or else the homepage
   if (e.request.mode === 'navigate') {
     e.respondWith(
-      fetch(e.request).catch(() => caches.match('/').then(cached => cached || Response.error()))
+      fetch(e.request).catch(async () => (await caches.match(url.pathname)) || (await caches.match('/')) || Response.error())
     );
     return;
   }

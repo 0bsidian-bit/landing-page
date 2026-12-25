@@ -53,7 +53,7 @@ const pages = ['index.html', 'about.html', '404.html'].map(name => {
   return html;
 });
 
-const cache = hash(pages[0], versions.styles, versions.app, versions.boot, read('src/sw/sw.ts'));
+const cache = hash(pages[0], pages[1], versions.about, versions.styles, versions.app, versions.boot, read('src/sw/sw.ts'));
 await build({
   ...scripts,
   entryPoints: ['src/sw/sw.ts'],

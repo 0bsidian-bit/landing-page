@@ -975,7 +975,8 @@ pub fn icon_host(host: &str) -> Option<String> {
         .rsplit('.')
         .next()
         .is_some_and(|t| t.starts_with(|c: char| c.is_ascii_alphabetic()));
-    (host.len() <= 100 && host.contains('.') && ends_in_word && host.split('.').all(label)).then_some(host)
+    let private = [".lan", ".local", ".internal", ".home", ".arpa", ".localhost", ".test"].iter().any(|end| host.ends_with(end));
+    (!private && host.len() <= 100 && host.contains('.') && ends_in_word && host.split('.').all(label)).then_some(host)
 }
 
 /// A site's icon, passed through so the browser never asks a third party about a visitor's
@@ -1032,6 +1033,15 @@ pub async fn icon<U: Upstream>(up: &U, host: &str) -> Reply<U::Response> {
 
 /// Search suggestions for the words in the search bar, passed through so the suggestion
 /// service never sees the visitor's address. Nothing is cached or kept.
+pub fn suggest_refusal(method: &str, site: Option<&str>, origin: Option<&str>, own: &str) -> Option<u16> {
+    if method != "POST" {
+        return Some(405);
+    }
+    // A browser says where the request came from in at least one of these; both must agree
+    let foreign = site.is_some_and(|s| s != "same-origin") || origin.is_some_and(|o| o != own);
+    (foreign || (site.is_none() && origin.is_none())).then_some(403)
+}
+
 pub async fn suggest<U: Upstream>(up: &U, query: &str) -> Reply<U::Response> {
     let query = query.trim();
     if query.is_empty() || query.chars().count() > SUGGEST_MAX_CHARS {
@@ -1216,6 +1226,17 @@ mod suggest_tests {
             panic!("expected text")
         };
         (reply.status, text)
+    }
+
+    #[test]
+    fn only_this_sites_pages_may_ask() {
+        let own = "https://lokeshtewari.uk";
+        assert_eq!(suggest_refusal("GET", Some("same-origin"), None, own), Some(405));
+        assert_eq!(suggest_refusal("POST", Some("same-origin"), Some(own), own), None);
+        assert_eq!(suggest_refusal("POST", None, Some(own), own), None);
+        assert_eq!(suggest_refusal("POST", None, Some("https://evil.example"), own), Some(403));
+        assert_eq!(suggest_refusal("POST", Some("cross-site"), None, own), Some(403));
+        assert_eq!(suggest_refusal("POST", None, None, own), Some(403));
     }
 
     #[test]

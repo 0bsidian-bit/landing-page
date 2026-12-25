@@ -57,7 +57,8 @@ export class Wallpaper {
       this.prefs.rev = 2;
       Store.set(WALL_KEY, this.prefs);
     }
-    this.stats = Store.get(WALL_STATS_KEY, {}) as Record<string, PictureStats>;
+    this.stats = Object.fromEntries(Object.entries(fieldsOf(Store.get(WALL_STATS_KEY, {})))
+      .filter(([, v]) => typeof fieldsOf(v).lum === 'number' && Array.isArray(fieldsOf(v).avg))) as Record<string, PictureStats>;
 
     this.els = {
       sources: document.querySelectorAll<HTMLInputElement>('input[name="wallSource"]'),
@@ -238,13 +239,14 @@ export class Wallpaper {
       if (picked) return picked;
     }
     if (!this.prefs.preferDark) return images[0];
+    // Measured side by side; analyze() keeps what it measures, so this is quick the next time
+    const measured = await Promise.all(images.map(img => this.analyze(img).then(s => ({ img, lum: s.lum }), () => null)));
     let darkest: Picture | null = null;
-    for (const img of images) {
-      const s = await this.analyze(img).catch(() => null);
-      if (!s) continue;
-      if (s.lum < DARK_PHOTO_LUM) return img;
-      // analyze() has saved the stats of every picture darkest can be
-      if (!darkest || s.lum < (this.stats[darkest.id]?.lum ?? Infinity)) darkest = img;
+    let low = Infinity;
+    for (const m of measured) {
+      if (!m) continue;
+      if (m.lum < DARK_PHOTO_LUM) return m.img;
+      if (m.lum < low) { darkest = m.img; low = m.lum; }
     }
     return darkest || images[0];
   }
@@ -373,7 +375,7 @@ export class Wallpaper {
     }
     let l = 0.45;
     let accent = Wallpaper.hslToRgb([h, s, l]);
-    while (Wallpaper.contrast(accent, [255, 255, 255]) < 4.6 && l > 0.2) {
+    while (Wallpaper.contrast(accent, [245, 243, 239]) < 4.6 && l > 0.2) {
       l -= 0.02;
       accent = Wallpaper.hslToRgb([h, s, l]);
     }
@@ -433,6 +435,7 @@ export class Wallpaper {
     ['--accent', '--accent-ink', '--bg', '--wall'].forEach(p => this.root.style.removeProperty(p));
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', this.scenery.scene.theme);
     Store.remove(LOOK_KEY);
+    this.scenery.held = false;
     this.scenery.paintMain();
     this.scenery.markActive(true);
     this.updateCaption();
@@ -484,9 +487,7 @@ export class Wallpaper {
     }
     if (this.gridSource !== this.shownSource) this.gridBuilt = false;
     if (!this.gridBuilt && this.gridWanted) {
-      // An even count, so the two-column grid never ends on a lone thumbnail
-      const shown = this.images.length > 1 ? this.images.slice(0, this.images.length - (this.images.length % 2)) : this.images;
-      grid.replaceChildren(...shown.map(img => {
+      grid.replaceChildren(...this.images.map(img => {
         const btn = document.createElement('button');
         btn.className = 'thumb';
         btn.dataset.id = img.id;

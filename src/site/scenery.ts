@@ -32,6 +32,7 @@ export class Scenery {
   swatchesDrawn = false;
   lastSize = '';
   onPick: ((id: SceneId) => void) | null = null;
+  held = true; // nothing is painted until a scene is actually wanted, so none flashes before a photo
 
   constructor() {
     this.canvases = [byId<HTMLCanvasElement>('sceneSharp')]
@@ -108,7 +109,7 @@ export class Scenery {
     const first = this.canvases[0];
     if (!first) return;
     // A photo covers the scene, so it is only painted once it is needed
-    if (document.documentElement.dataset.wall === 'on') return;
+    if (this.held || document.documentElement.dataset.wall === 'on') return;
     const w = first.clientWidth || window.innerWidth;
     const h = first.clientHeight || window.innerHeight;
     const size = `${this.current}:${w}x${h}`;

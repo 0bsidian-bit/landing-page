@@ -74,13 +74,7 @@ export class Home {
       suggest: true, remember: true, codes: [],
       ...fieldsOf(Store.get(HOME_KEY, {}))
     } as HomePrefs;
-    if (!isKey(ENGINES, this.prefs.engine)) this.prefs.engine = 'google';
-    this.prefs.links = (Array.isArray(this.prefs.links) ? this.prefs.links : [])
-      .filter((l): l is Shortcut => !!l && typeof l.name === 'string' && !!normalizeUrl(l.url))
-      .slice(0, MAX_SHORTCUTS);
-    this.prefs.codes = (Array.isArray(this.prefs.codes) ? this.prefs.codes : [])
-      .filter((c): c is Shortcode => !!c && typeof c.code === 'string' && !!normalizeUrl(c.url))
-      .slice(0, MAX_CODES);
+    this.checkPrefs();
     const recent = Store.get(RECENT_KEY, []);
     this.recent = (Array.isArray(recent) ? recent : []).filter((q): q is string => typeof q === 'string').slice(0, MAX_RECENT);
     // Add the site's shortcuts this browser hasn't been offered yet (seeded was `true` in version 1)
@@ -129,6 +123,7 @@ export class Home {
     window.addEventListener('storage', (e) => {
       if (e.key === HOME_KEY) {
         this.prefs = { ...this.prefs, ...fieldsOf(Store.get(HOME_KEY, {})) } as HomePrefs;
+        this.checkPrefs();
         this.renderEngine();
         this.renderLinks();
         this.renderCodes();
@@ -184,7 +179,18 @@ export class Home {
     };
     flag('setSuggest', 'suggest', () => this.closeSuggestions());
     flag('setRemember', 'remember', () => { if (!this.prefs.remember) this.forgetRecent(); });
-    byId('recentClearBtn')?.addEventListener('click', () => this.forgetRecent());
+    byId('recentClearBtn')?.addEventListener('click', () => {
+      const before = this.recent;
+      if (!before.length) {
+        window.app?.toast('Nothing to clear.', 'No searches are saved.');
+        return;
+      }
+      this.forgetRecent();
+      window.app?.toast('Cleared.', 'Recent searches.', {
+        label: 'Undo',
+        run: () => { this.recent = before; Store.set(RECENT_KEY, before); }
+      });
+    });
     byId<HTMLFormElement>('codeForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
       this.saveCode();
@@ -203,6 +209,17 @@ export class Home {
     this.renderEngine();
     this.renderLinks();
     this.startClock();
+  }
+
+  // Saved values may be from an older version or edited by hand
+  checkPrefs(): void {
+    if (!isKey(ENGINES, this.prefs.engine)) this.prefs.engine = 'google';
+    this.prefs.links = (Array.isArray(this.prefs.links) ? this.prefs.links : [])
+      .filter((l): l is Shortcut => !!l && typeof l.name === 'string' && !!normalizeUrl(l.url))
+      .slice(0, MAX_SHORTCUTS);
+    this.prefs.codes = (Array.isArray(this.prefs.codes) ? this.prefs.codes : [])
+      .filter((c): c is Shortcode => !!c && typeof c.code === 'string' && !!normalizeUrl(c.url))
+      .slice(0, MAX_CODES);
   }
 
   save(): void {
@@ -357,11 +374,12 @@ export class Home {
       li.append(glyph, text);
       li.addEventListener('click', (e) => this.pick(row.text, e.metaKey || e.ctrlKey || e.shiftKey));
       if (row.recent) {
-        const del = document.createElement('button');
-        del.type = 'button';
+        // A pointer shortcut only, so an option holds no control of its own; keys use Shift+Delete
+        const del = document.createElement('span');
         del.className = 'delete-btn';
         del.textContent = '×';
-        del.setAttribute('aria-label', `Forget ${row.text}`);
+        del.title = 'Forget (Shift+Delete)';
+        del.setAttribute('aria-hidden', 'true');
         del.addEventListener('click', (e) => {
           e.stopPropagation();
           this.forgetRecent(row.text);
@@ -399,6 +417,14 @@ export class Home {
       return true;
     }
     if (!this.rows.length) return false;
+    const chosen = this.rows[this.active];
+    if (e.key === 'Delete' && e.shiftKey && chosen?.recent) {
+      e.preventDefault();
+      this.forgetRecent(chosen.text);
+      input.value = this.typed;
+      this.suggest();
+      return true;
+    }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (this.active < 0) this.typed = input.value;
@@ -446,9 +472,30 @@ export class Home {
         this.prefs.codes = this.prefs.codes.filter(other => other !== c);
         this.save();
         this.renderCodes();
+        window.app?.toast('Removed.', `!${c.code}`, {
+          label: 'Undo',
+          run: () => {
+            this.prefs.codes = [...this.prefs.codes.filter(other => other.code !== c.code), c].slice(0, MAX_CODES);
+            this.save();
+            this.renderCodes();
+          }
+        });
+      });
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'text-btn';
+      edit.textContent = 'Edit';
+      edit.setAttribute('aria-label', `Edit !${c.code}`);
+      edit.addEventListener('click', () => {
+        const codeEl = byId<HTMLInputElement>('codeName');
+        const urlEl = byId<HTMLInputElement>('codeUrl');
+        if (!codeEl || !urlEl) return;
+        codeEl.value = c.code;
+        urlEl.value = c.url;
+        urlEl.focus();
       });
       const icon = siteIcon(c.url);
-      li.append(...(icon ? [icon] : []), code, url, del);
+      li.append(...(icon ? [icon] : []), code, url, edit, del);
       return li;
     }));
   }
@@ -463,18 +510,19 @@ export class Home {
     // Checked as a URL, but kept as written so %s survives
     const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
     if (!/^[a-z0-9]{1,12}$/.test(code) || !webAddress(url)) {
-      note.textContent = 'Use a short code of letters or numbers, and a web address.';
+      note.textContent = 'Use a code of up to 12 letters or numbers, and a web address.';
       return;
     }
     if (this.prefs.codes.length >= MAX_CODES && !this.prefs.codes.some(c => c.code === code)) {
       note.textContent = `That is ${MAX_CODES} shortcodes. Remove one to add another.`;
       return;
     }
+    const replaced = this.prefs.codes.some(c => c.code === code);
     this.prefs.codes = [...this.prefs.codes.filter(c => c.code !== code), { code, url }];
     this.save();
     this.renderCodes();
     codeEl.value = urlEl.value = '';
-    note.textContent = `Saved. Type !${code} and your words in the search bar.`;
+    note.textContent = `${replaced ? 'Updated' : 'Saved'}. Type !${code} and your words in the search bar.`;
   }
 
   renderLinks(): void {
@@ -487,7 +535,7 @@ export class Home {
       a.rel = 'noopener';
       const tile = document.createElement('span');
       tile.className = 'tile';
-      tile.dataset.initial = link.name.trim().charAt(0).toUpperCase(); // until the icon arrives
+      tile.dataset.initial = [...link.name.trim()][0]?.toUpperCase() ?? ''; // until the icon arrives
       const icon = siteIcon(link.url);
       if (icon) tile.appendChild(icon);
       const name = document.createElement('span');
@@ -512,7 +560,10 @@ export class Home {
         window.app?.toast('Removed.', link.name, {
           label: 'Undo',
           run: () => {
-            if (this.prefs.links.length >= MAX_SHORTCUTS) return;
+            if (this.prefs.links.length >= MAX_SHORTCUTS) {
+              window.app?.toast('No room.', 'Remove a shortcut first, then add it again.');
+              return;
+            }
             this.prefs.links.splice(i, 0, link);
             this.save();
             this.renderLinks();
@@ -597,6 +648,12 @@ export class Home {
     const name = this.linkName.value.trim() || new URL(url).hostname.replace(/^www\./, '');
     const saved = { name: name.slice(0, 24), url };
     const at = this.editing ? this.prefs.links.indexOf(this.editing) : -1;
+    const twin = this.prefs.links.find((l, i) => i !== at && normalizeUrl(l.url) === url);
+    if (twin) {
+      this.closeLinkForm();
+      window.app?.toast('Already there.', `That address is saved as ${twin.name}.`);
+      return;
+    }
     if (at >= 0) this.prefs.links[at] = saved;
     else this.prefs.links.push(saved);
     this.save();

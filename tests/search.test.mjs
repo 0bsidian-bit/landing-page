@@ -55,3 +55,8 @@ test('a stray word is not saved as an address', () => {
   for (const text of ['hello', 'a.b', 'https://x']) assert.equal(webAddress(text), null, text);
   for (const text of ['uworld.com', 'münchen.de', 'localhost:3000', '10.0.0.1']) assert.ok(webAddress(text), text);
 });
+
+test('names and file names are searched', () => {
+  for (const text of ['Dr.Li', 'main.rs', 'file.rb', 'app.go']) assert.equal(addressFrom(text), null, text);
+  for (const text of ['brew.sh', 'GITHUB.COM', 'example.museum/x']) assert.ok(addressFrom(text), text);
+});

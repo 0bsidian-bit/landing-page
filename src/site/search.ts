@@ -33,6 +33,8 @@ export function addressFrom(text: string): string | null {
   if (/^https?:\/\//i.test(t)) return normalizeUrl(t);
   if (/^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?([/?#].*)?$/i.test(t)) return normalizeUrl(`http://${t}`);
   const host = /^(?:[\p{L}\p{M}\p{N}-]+\.)+([\p{L}\p{M}]{2,}|xn--[a-z0-9-]+)(:\d+)?([/?#].*)?$/iu.exec(t);
+  // "Dr.Li" is a name: a capital letter in the ending, with no path, is not an address
+  if (host && !host[3] && /\p{Lu}/u.test(host[1]) && host[1] !== host[1].toUpperCase() && !/^www\./i.test(t)) return null;
   if (host && (/^www\./i.test(t) || isTld(host[1]))) return normalizeUrl(`https://${t}`);
   return null;
 }
@@ -41,7 +43,7 @@ export function addressFrom(text: string): string | null {
 function isTld(tld: string): boolean {
   const t = tld.toLowerCase();
   if (/[^a-z]/.test(t)) return true; // endings in other alphabets, such as .рф
-  if (t.length === 2) return !['js', 'ts', 'py', 'md'].includes(t);
+  if (t.length === 2) return !['js', 'ts', 'py', 'md', 'rb', 'rs', 'go'].includes(t);
   return COMMON_TLDS.has(t);
 }
 
