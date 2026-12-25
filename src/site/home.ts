@@ -307,6 +307,9 @@ export class Home {
     // An empty box shows recent searches when asked for, not just because it has focus
     input.addEventListener('pointerdown', () => { if (!input.value) this.suggest(); });
     input.addEventListener('blur', () => this.closeSuggestions());
+    // The keyboard can arrive, or move the page, after the list is already up
+    window.visualViewport?.addEventListener('resize', () => this.fitSuggestions());
+    window.visualViewport?.addEventListener('scroll', () => this.fitSuggestions());
     // Keep the focus in the box while a row is pressed
     this.suggestList.addEventListener('pointerdown', (e) => e.preventDefault());
   }
@@ -404,14 +407,18 @@ export class Home {
       return li;
     }));
     list.hidden = !rows.length;
-    // End the list above the on-screen keyboard
-    const view = window.visualViewport;
-    if (view && rows.length) {
-      const room = view.offsetTop + view.height - list.getBoundingClientRect().top - 8;
-      list.style.maxHeight = `${Math.max(132, Math.min(380, room))}px`;
-    }
+    this.fitSuggestions();
     this.input?.setAttribute('aria-expanded', String(!!rows.length));
     this.input?.removeAttribute('aria-activedescendant');
+  }
+
+  // End the list above the on-screen keyboard; two rows at the least, the rest scroll
+  fitSuggestions(): void {
+    const list = this.suggestList;
+    const view = window.visualViewport;
+    if (!view || !list || list.hidden) return;
+    const room = view.offsetTop + view.height - list.getBoundingClientRect().top - 8;
+    list.style.maxHeight = `${Math.max(102, Math.min(380, room))}px`;
   }
 
   closeSuggestions(): void {

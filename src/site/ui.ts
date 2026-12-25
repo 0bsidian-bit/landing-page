@@ -160,7 +160,7 @@ export class Modal {
     this.release ??= holdBackground(el);
     el.classList.add('open');
     el.setAttribute('aria-hidden', 'false');
-    setTimeout(() => el.querySelector<HTMLElement>('.panel-actions .btn--primary')?.focus(), 50);
+    setTimeout(() => el.querySelector<HTMLElement>('.panel-actions .btn--primary')?.focus({ preventScroll: true }), 50);
   }
 
   close(): void {
