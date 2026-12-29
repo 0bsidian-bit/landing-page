@@ -3739,14 +3739,14 @@
    "args": [
     "https://APOD.NASA.GOV/A.JPG"
    ],
-   "json": "\"https://apod.nasa.gov/A.JPG\""
+   "json": "null"
   },
   {
    "fn": "imageSource",
    "args": [
     "https://nasa.gov/x.png"
    ],
-   "json": "\"https://nasa.gov/x.png\""
+   "json": "null"
   },
   {
    "fn": "imageSource",
@@ -3781,7 +3781,7 @@
    "args": [
     "https://apod.nasa.gov:443/a.jpg"
    ],
-   "json": "\"https://apod.nasa.gov/a.jpg\""
+   "json": "null"
   },
   {
    "fn": "imageSource",
@@ -3809,21 +3809,21 @@
    "args": [
     "https://apod.nasa.gov/a.jpg#frag"
    ],
-   "json": "\"https://apod.nasa.gov/a.jpg\""
+   "json": "null"
   },
   {
    "fn": "imageSource",
    "args": [
     "https://apod.nasa.gov/a b.jpg"
    ],
-   "json": "\"https://apod.nasa.gov/a%20b.jpg\""
+   "json": "null"
   },
   {
    "fn": "imageSource",
    "args": [
     "https://apod.nasa.gov/a.jpg?x=1 2&y=é"
    ],
-   "json": "\"https://apod.nasa.gov/a.jpg?x=1%202&y=%C3%A9\""
+   "json": "null"
   },
   {
    "fn": "imageSource",
@@ -3879,28 +3879,28 @@
    "args": [
     "https://apod.nasa.gov/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    ],
-   "json": "\"https://apod.nasa.gov/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""
+   "json": "null"
   },
   {
    "fn": "imageSource",
    "args": [
     "https://apod.nasa.gov/%7Efoo/../b.jpg"
    ],
-   "json": "\"https://apod.nasa.gov/b.jpg\""
+   "json": "null"
   },
   {
    "fn": "imageSource",
    "args": [
     "https://ÁPOD.nasa.gov/a.jpg"
    ],
-   "json": "\"https://xn--pod-dla.nasa.gov/a.jpg\""
+   "json": "null"
   },
   {
    "fn": "imageSource",
    "args": [
     "https://assets.science.nasa.gov/dynamicimage/assets/x.jpg?w=4000&h=3000"
    ],
-   "json": "\"https://assets.science.nasa.gov/dynamicimage/assets/x.jpg?w=4000&h=3000\""
+   "json": "null"
   },
   {
    "fn": "imageSource",
@@ -3914,21 +3914,21 @@
    "args": [
     "https://apod.nasa.gov\\image\\a.jpg"
    ],
-   "json": "\"https://apod.nasa.gov/image/a.jpg\""
+   "json": "null"
   },
   {
    "fn": "imageSource",
    "args": [
     " https://apod.nasa.gov/a.jpg "
    ],
-   "json": "\"https://apod.nasa.gov/a.jpg\""
+   "json": "null"
   },
   {
    "fn": "imageSource",
    "args": [
     "https://apod.nasa.gov/a.jpg\n"
    ],
-   "json": "\"https://apod.nasa.gov/a.jpg\""
+   "json": "null"
   },
   {
    "fn": "imageSource",
@@ -5408,7 +5408,7 @@
    "args": [
     "u=https%3A%2F%2Fapod.nasa.gov%2Fa.jpg"
    ],
-   "json": "\"https://apod.nasa.gov/a.jpg\""
+   "json": "null"
   },
   {
    "fn": "apodImage",
@@ -5436,7 +5436,7 @@
    "args": [
     "u=http://apod.nasa.gov/x.jpg"
    ],
-   "json": "\"https://apod.nasa.gov/x.jpg\""
+   "json": "null"
   },
   {
    "fn": "pageImage",
@@ -6229,9 +6229,11 @@
       "noindex"
      ]
     ],
-    "body": "{\"images\":[{\"id\":\"apod:20261029\",\"date\":\"20261029\",\"title\":\"Title 2026-10-29\",\"caption\":\"Explanation for 2026-10-29 which is long enough.\",\"credit\":\"Image: Someone.\",\"link\":\"https://apod.nasa.gov/apod/image/2610/a_small.jpg\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fa.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fa.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fa.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fa.jpg\"}},{\"id\":\"apod:20261028\",\"date\":\"20261028\",\"title\":\"Title 2026-10-28\",\"caption\":\"Explanation for 2026-10-28 which is long enough.\",\"credit\":\"Image: Someone.\",\"link\":\"https://apod.nasa.gov/apod/image/2610/b.jpg\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fb.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fb.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fb.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fb.jpg\"}},{\"id\":\"apod:20261027\",\"date\":\"20261027\",\"title\":\"Title 2026-10-27\",\"caption\":\"Explanation for 2026-10-27 which is long enough.\",\"credit\":\"Image: Someone.\",\"link\":\"https://science.nasa.gov/article\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fc.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fc.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fc.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fc.jpg\"}},{\"id\":\"apod:20261026\",\"date\":\"20261026\",\"title\":\"Title 2026-10-26\",\"caption\":\"Explanation for 2026-10-26 which is long enough. (A video on NASA's site; this is a still from it.)\",\"credit\":\"Image: Someone.\",\"link\":\"https://apod.nasa.gov/apod/ap261026.html\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fd.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fd.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fd.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fd.jpg\"}},{\"id\":\"apod:20261024\",\"date\":\"20261024\",\"title\":\"Title 2026-10-24\",\"caption\":\"Explanation for 2026-10-24 which is long enough.\",\"credit\":\"Image: NASA.\",\"link\":\"https://science.nasa.gov/apod/f/\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Ff.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Ff.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Ff.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Ff.jpg\"}},{\"id\":\"apod:20261023\",\"date\":\"20261023\",\"title\":\"Title 2026-10-23\",\"caption\":\"Explanation for 2026-10-23 which is long enough.\",\"credit\":\"Image: Someone.\",\"link\":\"HTTPS://SCIENCE.NASA.GOV/x\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fg.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fg.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fg.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fg.jpg\"}},{\"id\":\"apod:20261022\",\"date\":\"20261022\",\"title\":\"Title 2026-10-22\",\"caption\":\"Explanation for 2026-10-22 which is long enough.\",\"credit\":\"Image: Someone.\",\"link\":\"https://apod.nasa.gov/apod/image/2610/a.jpg\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fa.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fa.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fa.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fa.jpg\"}},{\"id\":\"apod:20261021\",\"date\":\"20261021\",\"title\":\"Title 2026-10-21\",\"caption\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\",\"credit\":\"Image: Someone.\",\"link\":\"https://apod.nasa.gov/apod/ap261021.html\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fj.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fj.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fj.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fj.jpg\"}},{\"id\":\"apod:20261020\",\"date\":\"20261020\",\"title\":\"Title 2026-10-20\",\"caption\":\"Explanation for 2026-10-20 which is long enough.\",\"credit\":\"Image: Someone.\",\"link\":\"https://apod.nasa.gov/apod/ap261020.html\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fassets.science.nasa.gov%2Fdynamicimage%2Fassets%2Fk.jpg%3Fw%3D480%26h%3D360\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fassets.science.nasa.gov%2Fdynamicimage%2Fassets%2Fk.jpg%3Fw%3D2048%26h%3D1536\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fassets.science.nasa.gov%2Fdynamicimage%2Fassets%2Fk.jpg%3Fw%3D3840%26h%3D2880\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fassets.science.nasa.gov%2Fdynamicimage%2Fassets%2Fk.jpg%3Fw%3D2048%26h%3D1536\"}},{\"id\":\"apod:20261019\",\"date\":\"20261019\",\"title\":\"Title 2026-10-19\",\"caption\":\"Explanation for 2026-10-19 which is long enough.\",\"credit\":\"Image: Someone.\",\"link\":\"https://apod.nasa.gov/apod/ap261019.html\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fassets.science.nasa.gov%2Fdynamicimage%2Fassets%2Fl.jpg%3Fw%3D480%26h%3D480\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fassets.science.nasa.gov%2Fdynamicimage%2Fassets%2Fl.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fassets.science.nasa.gov%2Fdynamicimage%2Fassets%2Fl.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fassets.science.nasa.gov%2Fdynamicimage%2Fassets%2Fl.jpg\"}},{\"id\":\"apod:20261018\",\"date\":\"20261018\",\"title\":\"Title 2026-10-18\",\"caption\":\"Explanation for 2026-10-18 which is long enough.\",\"credit\":\"Image: Someone · © Someone Else.\",\"link\":\"https://apod.nasa.gov/apod/ap261018.html\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fm.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fm.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fm.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fm.jpg\"}},{\"id\":\"apod:20261017\",\"date\":\"20261017\",\"title\":\"Title 2026-10-17\",\"caption\":\"Explanation for 2026-10-17 which is long enough.\",\"credit\":\"Image: Someone.\",\"link\":\"https://apod.nasa.gov/apod/ap261017.html\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fn.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fn.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fn.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fn.jpg\"}}]}",
+    "body": "{\"images\":[{\"id\":\"apod:20261029\",\"date\":\"20261029\",\"title\":\"Title 2026-10-29\",\"caption\":\"Explanation for 2026-10-29 which is long enough.\",\"credit\":\"Image: Someone.\",\"link\":\"https://apod.nasa.gov/apod/image/2610/a_small.jpg\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fa.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fa.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fa.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fa.jpg\"}},{\"id\":\"apod:20261028\",\"date\":\"20261028\",\"title\":\"Title 2026-10-28\",\"caption\":\"Explanation for 2026-10-28 which is long enough.\",\"credit\":\"Image: Someone.\",\"link\":\"https://apod.nasa.gov/apod/image/2610/b.jpg\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fb.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fb.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fb.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fb.jpg\"}},{\"id\":\"apod:20261027\",\"date\":\"20261027\",\"title\":\"Title 2026-10-27\",\"caption\":\"Explanation for 2026-10-27 which is long enough.\",\"credit\":\"Image: Someone.\",\"link\":\"https://science.nasa.gov/article\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fc.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fc.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fc.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fc.jpg\"}},{\"id\":\"apod:20261026\",\"date\":\"20261026\",\"title\":\"Title 2026-10-26\",\"caption\":\"Explanation for 2026-10-26 which is long enough. (A video on NASA's site; this is a still from it.)\",\"credit\":\"Image: Someone.\",\"link\":\"https://apod.nasa.gov/apod/ap261026.html\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fd.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fd.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fd.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fd.jpg\"}},{\"id\":\"apod:20261024\",\"date\":\"20261024\",\"title\":\"Title 2026-10-24\",\"caption\":\"Explanation for 2026-10-24 which is long enough.\",\"credit\":\"Image: NASA.\",\"link\":\"https://science.nasa.gov/apod/f/\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Ff.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Ff.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Ff.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Ff.jpg\"}},{\"id\":\"apod:20261023\",\"date\":\"20261023\",\"title\":\"Title 2026-10-23\",\"caption\":\"Explanation for 2026-10-23 which is long enough.\",\"credit\":\"Image: Someone.\",\"link\":\"HTTPS://SCIENCE.NASA.GOV/x\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fg.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fg.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fg.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fg.jpg\"}},{\"id\":\"apod:20261022\",\"date\":\"20261022\",\"title\":\"Title 2026-10-22\",\"caption\":\"Explanation for 2026-10-22 which is long enough.\",\"credit\":\"Image: Someone.\",\"link\":\"https://apod.nasa.gov/apod/image/2610/a.jpg\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fa.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fa.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fa.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fa.jpg\"}},{\"id\":\"apod:20261021\",\"date\":\"20261021\",\"title\":\"Title 2026-10-21\",\"caption\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\",\"credit\":\"Image: Someone.\",\"link\":\"https://apod.nasa.gov/apod/ap261021.html\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fj.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fj.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fj.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fj.jpg\"}},{\"id\":\"apod:20261018\",\"date\":\"20261018\",\"title\":\"Title 2026-10-18\",\"caption\":\"Explanation for 2026-10-18 which is long enough.\",\"credit\":\"Image: Someone · © Someone Else.\",\"link\":\"https://apod.nasa.gov/apod/ap261018.html\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fm.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fm.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fm.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fm.jpg\"}},{\"id\":\"apod:20261017\",\"date\":\"20261017\",\"title\":\"Title 2026-10-17\",\"caption\":\"Explanation for 2026-10-17 which is long enough.\",\"credit\":\"Image: Someone.\",\"link\":\"https://apod.nasa.gov/apod/ap261017.html\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fn.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fn.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fn.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fn.jpg\"}},{\"id\":\"apod:20261016\",\"date\":\"20261016\",\"title\":\"Title 2026-10-16\",\"caption\":\"Explanation for 2026-10-16 which is long enough.\",\"credit\":\"Image: Someone.\",\"link\":\"https://apod.nasa.gov/apod/ap261016.html\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fo.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fo.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fo.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fo.jpg\"}},{\"id\":\"apod:20261015\",\"date\":\"20261015\",\"title\":\"Title 2026-10-15\",\"caption\":\"Explanation for 2026-10-15 which is long enough.\",\"credit\":\"Image: Someone.\",\"link\":\"https://apod.nasa.gov/apod/ap261015.html\",\"src\":{\"thumb\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fp.jpg\",\"sd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fp.jpg\",\"hd\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fp.jpg\",\"portrait\":\"/api/wallpaper/image?source=apod&u=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2F2610%2Fp.jpg\"}}]}",
     "calls": [
      "CACHE https://lokeshtewari.uk/api/wallpaper?source=apod",
+     "GET https://apod.nasa.gov/apod/ap261019.html text/html 0bsidian/1.0 (+https://lokeshtewari.uk) follow",
+     "GET https://apod.nasa.gov/apod/ap261020.html text/html 0bsidian/1.0 (+https://lokeshtewari.uk) follow",
      "GET https://apod.nasa.gov/apod/ap261025.html text/html 0bsidian/1.0 (+https://lokeshtewari.uk) follow",
      "GET https://apod.nasa.gov/apod/ap261027.html text/html 0bsidian/1.0 (+https://lokeshtewari.uk) follow",
      "GET https://science.nasa.gov/wp-json/wp/v2/apod-basic?per_page=25 application/json 0bsidian/1.0 (+https://lokeshtewari.uk) follow",
@@ -6249,10 +6251,7 @@
      "HEAD https://apod.nasa.gov/apod/image/2610/missing.jpg image/* 0bsidian/1.0 (+https://lokeshtewari.uk) follow",
      "HEAD https://apod.nasa.gov/apod/image/2610/n.jpg image/* 0bsidian/1.0 (+https://lokeshtewari.uk) follow",
      "HEAD https://apod.nasa.gov/apod/image/2610/o.jpg image/* 0bsidian/1.0 (+https://lokeshtewari.uk) follow",
-     "HEAD https://apod.nasa.gov/apod/image/2610/p.jpg image/* 0bsidian/1.0 (+https://lokeshtewari.uk) follow",
-     "HEAD https://assets.science.nasa.gov/dynamicimage/assets/k.jpg?w=8000&h=6000 image/* 0bsidian/1.0 (+https://lokeshtewari.uk) follow",
-     "HEAD https://assets.science.nasa.gov/dynamicimage/assets/l.jpg image/* 0bsidian/1.0 (+https://lokeshtewari.uk) follow",
-     "HEAD https://science.nasa.gov/article image/* 0bsidian/1.0 (+https://lokeshtewari.uk) follow"
+     "HEAD https://apod.nasa.gov/apod/image/2610/p.jpg image/* 0bsidian/1.0 (+https://lokeshtewari.uk) follow"
     ]
    }
   },
@@ -7770,15 +7769,15 @@
     }
    },
    "expect": {
-    "status": 200,
+    "status": 404,
     "headers": [
      [
       "cache-control",
-      "public, max-age=604800, immutable"
+      "no-store"
      ],
      [
       "content-type",
-      "image/gif"
+      "application/json"
      ],
      [
       "x-content-type-options",
@@ -7789,11 +7788,10 @@
       "noindex"
      ]
     ],
-    "body": "GIF",
+    "body": "{\"error\":\"Photo not found\"}",
     "calls": [
      "CACHE https://lokeshtewari.uk/api/wallpaper/image?source=apod&upstream=https%3A%2F%2Fapod.nasa.gov%2Fapod%2Fimage%2Fr2.jpg",
-     "GET https://apod.nasa.gov/apod/image/r2.jpg image/* 0bsidian/1.0 (+https://lokeshtewari.uk) manual",
-     "GET https://assets.science.nasa.gov/a.jpg image/* 0bsidian/1.0 (+https://lokeshtewari.uk) manual"
+     "GET https://apod.nasa.gov/apod/image/r2.jpg image/* 0bsidian/1.0 (+https://lokeshtewari.uk) manual"
     ]
    }
   },
@@ -9019,15 +9017,15 @@
     }
    },
    "expect": {
-    "status": 200,
+    "status": 400,
     "headers": [
      [
       "cache-control",
-      "public, max-age=604800, immutable"
+      "no-store"
      ],
      [
       "content-type",
-      "image/jpeg"
+      "application/json"
      ],
      [
       "x-content-type-options",
@@ -9038,11 +9036,8 @@
       "noindex"
      ]
     ],
-    "body": "",
-    "calls": [
-     "CACHE https://lokeshtewari.uk/api/wallpaper/image?source=apod&upstream=https%3A%2F%2Fassets.science.nasa.gov%2Fdynamicimage%2Fa%2520b.jpg%3Fw%3D10%26h%3D20",
-     "GET https://assets.science.nasa.gov/dynamicimage/a%20b.jpg?w=10&h=20 image/* 0bsidian/1.0 (+https://lokeshtewari.uk) manual"
-    ]
+    "body": "{\"error\":\"Unknown photo\"}",
+    "calls": []
    }
   },
   {

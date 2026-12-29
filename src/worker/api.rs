@@ -541,7 +541,7 @@ pub mod apod {
         out
     }
 
-    /// Only images on NASA's own hosts are passed through; the proxy also checks the
+    /// Only URLs in APOD's image directories are passed through; the proxy also checks the
     /// response really is an image
     pub fn image_source(raw: Option<&Value>) -> Option<String> {
         match raw {
@@ -566,12 +566,20 @@ pub mod apod {
         {
             return None;
         }
-        let host = url.host_str().unwrap_or("").to_ascii_lowercase();
-        if host != "nasa.gov" && !host.ends_with(".nasa.gov") {
+        let path = url.path();
+        let allowed = match url.host_str() {
+            Some("apod.nasa.gov") => path.starts_with("/apod/image/"),
+            // The feed also uses the Science asset library for images from missions such as Webb.
+            Some("assets.science.nasa.gov") => {
+                path.starts_with("/content/dam/science/") || path.starts_with("/dynamicimage/assets/science/")
+            }
+            _ => false,
+        };
+        if !allowed {
             return None;
         }
         // The site header's logo, which the feed returns when it can't find the picture
-        let path = url.path().to_ascii_lowercase();
+        let path = path.to_ascii_lowercase();
         if path.contains("nasa-logo") || path.contains("/themes/") {
             return None;
         }
@@ -909,7 +917,7 @@ pub mod apod {
         image_source_str(param(params, "u").unwrap_or(""))
     }
 
-    /// Where the image proxy may follow a redirect to: the same NASA hosts it accepts, over https
+    /// Apply the same APOD URL rules to each redirect
     pub fn redirect_target(url: &Url) -> Option<String> {
         image_source_str(url.as_str())
     }

@@ -85,7 +85,7 @@ test('shortcuts can be added, renamed, moved and removed', async () => {
   await page.click('#shortcutForm [type=submit]');
   assert.equal((await names(page)).at(-2), 'BNF');
 
-  await page.getByRole('button', { name: 'Edit shortcuts' }).click();
+  await page.locator('.shortcut-edit').click();
   await page.locator('.shortcut a', { hasText: 'BNF' }).click();
   await page.fill('#shortcutName', 'Formulary');
   await page.click('#shortcutForm [type=submit]');
@@ -148,4 +148,90 @@ test('a removed shortcut comes back with Ctrl+Z', async () => {
   await page.keyboard.press('Control+z');
   assert.equal((await names(page))[0], 'YouTube');
   await close();
+});
+
+test('the controls leave the middle of the picture clear', async () => {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 834, height: 1194 }, { width: 393, height: 660 }]) {
+    const { page, close } = await open({ viewport });
+    const inTheWay = await page.evaluate(() => ['#clockView', '#homeView', '#caption'].filter(s => {
+      const r = document.querySelector(s).getBoundingClientRect();
+      return r.top < innerHeight * 0.5 && r.bottom > innerHeight * 0.4;
+    }));
+    assert.deepEqual(inTheWay, [], `${viewport.width}px wide`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), true);
+    await close();
+  }
+});
+
+test('on phones the shortcuts sit over the search, and "Add" comes with editing', async () => {
+  for (const viewport of [{ width: 393, height: 660 }, { width: 734, height: 343 }]) {
+    const { page, close } = await open({ viewport, hasTouch: true, isMobile: true });
+    await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished))); // they arrive from below
+    const row = await page.locator('.shortcut').last().boundingBox();
+    const bar = await page.locator('#searchForm').boundingBox();
+    assert.ok(row.y + row.height <= bar.y, `${viewport.width}px wide`);
+    assert.equal(await page.locator('.shortcut-add, .shortcut-edit').filter({ visible: true }).count(), 0);
+    await page.locator('#settingsBtn').tap();
+    await page.locator('#shortcutsEditBtn').tap();
+    const done = await page.getByRole('button', { name: 'Done' }).boundingBox();
+    assert.ok(done.y >= bar.y + bar.height && done.y + done.height <= viewport.height);
+    await page.locator('.shortcut-add').tap();
+    assert.equal(await page.locator('#shortcutForm').isVisible(), true);
+    await page.locator('#shortcutCancel').tap();
+    await page.getByRole('button', { name: 'Done' }).tap();
+    assert.equal(await page.locator('.shortcut-add').isVisible(), false);
+    assert.equal(await page.locator('#caption').isVisible(), true);
+    await close();
+  }
+});
+
+test('suggestions stay on screen: below the search bar, above it on phones', async () => {
+  for (const [viewport, above] of [[{ width: 1440, height: 900 }, false], [{ width: 393, height: 660 }, true]]) {
+    const { page, close } = await open({ viewport });
+    await page.locator('#searchInput').pressSequentially('asthma');
+    await page.getByRole('option', { name: 'asthma guideline' }).waitFor();
+    const list = await page.locator('#suggestList').boundingBox();
+    const bar = await page.locator('#searchForm').boundingBox();
+    assert.equal(list.y + list.height <= bar.y, above);
+    assert.equal(list.y >= bar.y + bar.height, !above);
+    assert.ok(list.y >= 0 && list.y + list.height <= viewport.height);
+    await close();
+  }
+});
+
+test('on phones the suggestions fit what the keyboard leaves in view', async () => {
+  const { page, close } = await open({ viewport: { width: 393, height: 660 }, hasTouch: true, isMobile: true });
+  // As iOS does it: the page keeps its size, and the part in view shrinks and moves down
+  await page.evaluate(() => {
+    for (const [name, value] of [['height', 330], ['offsetTop', 140]]) Object.defineProperty(visualViewport, name, { value });
+  });
+  await page.route('**/api/suggest', r => r.fulfill({ json: { suggestions: Array.from({ length: 8 }, (_, i) => `asthma ${i}`) } }));
+  await page.locator('#searchInput').pressSequentially('asthma');
+  await page.getByRole('option', { name: 'asthma 7' }).waitFor();
+  const list = await page.locator('#suggestList').boundingBox();
+  assert.ok(list.y >= 140, `starts at ${list.y}`);
+  await close();
+});
+
+test('the old default dimming goes, a chosen amount stays', async () => {
+  const { page, close } = await open();
+  const dimAfter = async dim => {
+    await page.evaluate(d => localStorage.setItem('0bsidian_wallpaper_v1', JSON.stringify({ source: 'apod', dim: d, rev: 2 })), dim);
+    await page.reload();
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('0bsidian_wallpaper_v1')).rev === 3);
+    return page.locator('#wallDim').inputValue();
+  };
+  assert.equal(await dimAfter(20), '0');
+  assert.equal(await dimAfter(45), '45');
+  await close();
+});
+
+test('nothing is named while the picture is still loading', async () => {
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await context.newPage();
+  await page.route('**/api/wallpaper/image*', () => {}); // never answers
+  await page.goto(base, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.querySelector('#clockDate').textContent);
+  assert.equal(await page.locator('#captionTitle').textContent(), '');
+  await context.close();
 });

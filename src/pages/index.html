@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-scene="obsidian" data-tone="dark">
+<html lang="en" data-scene="forest" data-tone="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -122,12 +122,12 @@
       </section>
 
       <aside class="caption" id="caption">
-        <p class="caption-title" id="captionTitle">Obsidian</p>
-        <p class="caption-text" id="captionText">Built-in scene, painted in your browser.</p>
+        <p class="caption-title" id="captionTitle"></p>
+        <p class="caption-text" id="captionText"></p>
         <p class="caption-credit" id="captionCredit"></p>
         <p class="caption-links">
-          <a href="#" id="captionLink" target="_blank" rel="noopener" hidden>About this picture</a>
-          <a href="#" id="aboutLink">About 0bsidian</a>
+          <a href="#" id="captionLink" target="_blank" rel="noopener" hidden>About<span class="more"> this picture</span></a>
+          <a href="#" id="aboutLink"><span class="more">About </span>0bsidian</a>
         </p>
       </aside>
     </main>
@@ -154,8 +154,8 @@
         <label class="toggle-row" for="wallDark"><span>Prefer dark pictures</span><input type="checkbox" id="wallDark" class="switch"></label>
         <div class="field-row">
           <label for="wallDim">Dim</label>
-          <input type="range" class="slider" id="wallDim" min="0" max="70" step="5" value="20">
-          <span class="field-val"><span id="wallDimVal">20</span>%</span>
+          <input type="range" class="slider" id="wallDim" min="0" max="70" step="5" value="0">
+          <span class="field-val"><span id="wallDimVal">0</span>%</span>
         </div>
         <p class="hint" id="wallStatus">A new picture every day. With “prefer dark” on, a bright day shows the latest dark one.</p>
         <div class="thumb-grid" id="wallGrid"></div>
@@ -178,6 +178,7 @@
         <h3 class="label">Home</h3>
         <label class="toggle-row" for="setClock24"><span>24-hour clock</span><input type="checkbox" id="setClock24" class="switch"></label>
         <label class="toggle-row" for="setNewTab"><span>Open searches in a new tab</span><input type="checkbox" id="setNewTab" class="switch"></label>
+        <button type="button" class="text-btn" id="shortcutsEditBtn">Edit shortcuts</button>
       </section>
 
       <section class="group">

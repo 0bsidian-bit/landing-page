@@ -1,5 +1,6 @@
 //! The Workers entry point: requests and caching on Cloudflare, logic in [`crate::api`].
 
+use futures::StreamExt;
 use serde_json::Value;
 use worker::{
     Cache, Context, Date, Env, Fetch as WorkerFetch, Headers, Method, Request, RequestInit, RequestRedirect, Response,
@@ -122,10 +123,10 @@ fn secure(response: Response) -> Result<Response> {
     Ok(response.with_headers(headers))
 }
 
-/// A per-address limit on the two routes that pass a visitor's input on to another company.
+/// A per-address limit on routes that pass a visitor's input on to another company.
 /// If the limiter itself fails, the request goes through.
 async fn too_many(request: &Request, env: &Env, path: &str) -> bool {
-    if path != "/api/suggest" && path != "/api/icon" {
+    if !matches!(path, "/api/suggest" | "/api/icon" | "/api/wallpaper/image") {
         return false;
     }
     let address = request.headers().get("cf-connecting-ip").ok().flatten().unwrap_or_default();
@@ -186,6 +187,18 @@ async fn suggest(request: &mut Request) -> Result<Response> {
     if headers.get("content-length")?.and_then(|l| l.parse::<usize>().ok()).is_some_and(|l| l > limit) {
         return Response::error("Too long", 413);
     }
-    let words = request.text().await?;
+    let mut bytes = Vec::new();
+    if request.inner().body().is_some() {
+        let mut body = request.stream()?;
+        while let Some(chunk) = body.next().await {
+            let chunk = chunk?;
+            if chunk.len() > limit - bytes.len() {
+                return Response::error("Too long", 413);
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+    }
+    // Fetch's text() decodes with replacement and strips one leading UTF-8 BOM.
+    let words = String::from_utf8_lossy(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes));
     respond(api::suggest(&Net, &words).await)
 }

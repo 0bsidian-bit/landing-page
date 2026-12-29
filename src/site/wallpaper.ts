@@ -3,7 +3,7 @@ import { LOOK_KEY, Store, WALL_KEY, WALL_STATS_KEY, byId, fieldsOf, isKey } from
 import { Scenery } from './scenery';
 
 const DARK_PHOTO_LUM = 0.09; // mean relative luminance below this counts as a dark picture
-const LIGHT_UI_LUM = 0.28;   // above this, after dimming, the page switches to dark text
+const LIGHT_UI_LUM = 0.35;   // above this, after dimming, the page switches to dark text
 
 // ── Picture of the day (NASA or Bing, passed through the worker) ─────────────
 
@@ -48,7 +48,7 @@ export class Wallpaper {
     this.root = document.documentElement;
     // Saved fields are trusted as before; the source is checked below
     this.prefs = {
-      source: 'apod', preferDark: false, dim: 20, pick: null,
+      source: 'apod', preferDark: false, dim: 0, pick: null,
       ...fieldsOf(Store.get(WALL_KEY, {}))
     } as WallPrefs;
     if (!isKey(PICTURE_SOURCES, this.prefs.source) && this.prefs.source !== 'scene') this.prefs.source = 'apod';
@@ -56,6 +56,13 @@ export class Wallpaper {
     if ((this.prefs.rev || 0) < 2) {
       this.prefs.preferDark = false;
       this.prefs.rev = 2;
+      Store.set(WALL_KEY, this.prefs);
+    }
+    // The page used to dim every picture by 20%. Only the edges behind the text are shaded now,
+    // so that old default goes; any other amount was chosen and stays
+    if ((this.prefs.rev || 0) < 3) {
+      if (this.prefs.dim === 20) this.prefs.dim = 0;
+      this.prefs.rev = 3;
       Store.set(WALL_KEY, this.prefs);
     }
     this.stats = Object.fromEntries(Object.entries(fieldsOf(Store.get(WALL_STATS_KEY, {})))
@@ -285,7 +292,10 @@ export class Wallpaper {
     const known = this.stats[img.id];
     if (known) return known;
     const el = await Wallpaper.loadImage(img.src.thumb);
-    const s = Wallpaper.measure(el);
+    return this.keepStats(img, Wallpaper.measure(el));
+  }
+
+  keepStats(img: Picture, s: PictureStats): PictureStats {
     this.stats[img.id] = s;
     const ids = Object.keys(this.stats);
     if (ids.length > 60) ids.slice(0, ids.length - 60).forEach(k => delete this.stats[k]);
@@ -412,20 +422,18 @@ export class Wallpaper {
   async show(img: Picture, from: WallSourceId = this.prefs.source): Promise<void> {
     const source = this.prefs.source;
     const turn = ++this.asked;
-    // Measured and fetched side by side, so the picture isn't held up by its thumbnail
-    const full = async (): Promise<string> => {
-      const src = Wallpaper.pickSrc(img);
-      try {
-        await Wallpaper.loadImage(src);
-        return src;
-      } catch {
-        if (src === img.src.sd) throw new Error('picture failed');
-        await Wallpaper.loadImage(img.src.sd);
-        return img.src.sd;
-      }
-    };
-    const [stats, src] = await Promise.all([this.analyze(img), full()]);
+    let src = Wallpaper.pickSrc(img);
+    let el: HTMLImageElement;
+    try {
+      el = await Wallpaper.loadImage(src);
+    } catch {
+      if (src === img.src.sd) throw new Error('picture failed');
+      src = img.src.sd;
+      el = await Wallpaper.loadImage(src);
+    }
     if (this.prefs.source !== source || turn !== this.asked) return;
+    // Measured from the picture itself, so it isn't held up by its thumbnail
+    const stats = this.stats[img.id] ?? this.keepStats(img, Wallpaper.measure(el));
     this.current = img;
     this.currentSrc = src;
     this.shownSource = from;
@@ -461,6 +469,7 @@ export class Wallpaper {
   updateCaption(): void {
     const { captionTitle, captionText, captionLink } = this.els;
     const img = this.current;
+    if (!img && this.scenery.held) return; // still loading, so there is nothing to name yet
     if (captionTitle) captionTitle.textContent = img ? (img.title || 'Picture of the day') : this.scenery.scene.label;
     // NASA's text opens with its own "Explanation:" heading, which says nothing here
     const text = img
