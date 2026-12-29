@@ -229,6 +229,25 @@ test('the old default dimming goes, a chosen amount stays', async () => {
   await close();
 });
 
+test('a picture too small for the screen gives way to the newest sharp one', async () => {
+  const images = [['small', [1280, 925]], ['sharp', [3840, 2898]], ['older', [6000, 4000]]]
+    .map(([title, size]) => ({ ...PICTURE, id: `apod:${title}`, title, size }));
+  const shown = async (viewport, list) => {
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    await page.route('**/api/wallpaper?*', r => r.fulfill({ json: { images: list } }));
+    await page.goto(base);
+    await page.waitForFunction(() => document.querySelector('#captionTitle').textContent);
+    const title = await page.locator('#captionTitle').textContent();
+    await context.close();
+    return title;
+  };
+  assert.equal(await shown({ width: 1440, height: 900 }, images), 'sharp');
+  assert.equal(await shown({ width: 393, height: 852 }, images), 'sharp');
+  assert.equal(await shown({ width: 640, height: 480 }, images), 'small', 'big enough for a small window');
+  assert.equal(await shown({ width: 1440, height: 900 }, images.slice(0, 1)), 'small', 'nothing sharper to show');
+});
+
 test('nothing is named while the picture is still loading', async () => {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   const page = await context.newPage();

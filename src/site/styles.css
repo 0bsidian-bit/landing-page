@@ -302,10 +302,9 @@ button, a, input, textarea, select { touch-action: manipulation; }
   content: '';
   position: absolute;
   z-index: -1;
-  inset: 0 0 -28px;
-  border-radius: 40px;
-  background: rgba(var(--shade-rgb), 0.74);
-  filter: blur(26px);
+  inset: -50px -120px -120px;
+  /* Faded by hand and centred on the names, so no edge shows on an even sky */
+  background: radial-gradient(50% 50%, rgba(var(--shade-rgb), 0.62) 40%, rgba(var(--shade-rgb), 0.54) 57%, rgba(var(--shade-rgb), 0.28) 77%, rgba(var(--shade-rgb), 0.08) 92%, transparent);
   pointer-events: none;
 }
 .search-wrap {
@@ -1241,7 +1240,13 @@ kbd {
   .home:has(.shortcuts-row.is-editing:not([hidden])) .search-wrap { visibility: hidden; }
   .shortcuts-row:not(.is-editing) li:has(.shortcut-add):not(:first-child) { display: none; }
   /* A second row stands higher than the shade at the foot, so it brings its own */
-  .home:has(.shortcut:nth-child(6)):has(#suggestList[hidden])::before { content: ''; inset: -12px -18px 0; }
+  .home:has(.shortcut:nth-child(6)):has(#suggestList[hidden])::before {
+    content: '';
+    inset: -12px -18px 0;
+    border-radius: 40px;
+    background: rgba(var(--shade-rgb), 0.74);
+    filter: blur(26px);
+  }
 
   .caption { display: none; } /* it's in the Picture panel */
 

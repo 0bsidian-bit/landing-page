@@ -2,7 +2,9 @@
 //! Every function case must give the same `JSON.stringify` output, and every request the same
 //! status, headers, body and upstream requests. The APOD allowlist deliberately changes 13
 //! imageSource cases, two apodImage cases, and the crafted list, NASA redirect and encoded
-//! upstream scenarios for URLs outside the allowed directories.
+//! upstream scenarios for URLs outside the allowed directories. Where the JS worker sent a HEAD
+//! to NASA, the port reads the start of the file, recorded here as START; and phones get the
+//! large size of an APOD picture.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -43,17 +45,18 @@ impl Future for YieldOnce {
 impl Upstream for Mock {
     type Response = MockResponse;
     async fn fetch(&self, r: Fetch) -> Result<MockResponse, ()> {
+        let method = if r.first_bytes.is_some() { "START" } else { r.method };
         let redirect = if r.manual_redirect { "manual" } else { "follow" };
         self.calls.borrow_mut().push(format!(
             "{} {} {} {} {}",
-            r.method,
+            method,
             r.url,
             r.accept,
             r.user_agent.unwrap_or(""),
             redirect
         ));
         YieldOnce(Cell::new(false)).await;
-        let route = self.routes.get(&format!("{} {}", r.method, r.url)).ok_or(())?;
+        let route = self.routes.get(&format!("{method} {}", r.url)).ok_or(())?;
         let headers = route["headers"]
             .as_object()
             .map(|h| {
@@ -82,6 +85,10 @@ impl UpstreamResponse for MockResponse {
     }
     async fn text(&mut self) -> Result<String, ()> {
         Ok(self.body.clone())
+    }
+    async fn bytes(&mut self) -> Result<Vec<u8>, ()> {
+        // Test files are written one character to a byte
+        Ok(self.body.chars().map(|c| c as u8).collect())
     }
 }
 
@@ -316,11 +323,92 @@ fn apod_image_proxy_checks_each_redirect() {
     });
 
     let up = mock(&routes);
-    assert_eq!(futures::executor::block_on(api::image(&up, api::Source::Apod, start.into())).status, 200);
+    assert_eq!(
+        futures::executor::block_on(api::image(&up, api::Source::Apod, start.into())).status,
+        200
+    );
     assert_eq!(up.calls.borrow().len(), 2);
 
     routes[format!("GET {allowed}")] = serde_json::json!({ "status": 302, "headers": { "location": rejected } });
     let up = mock(&routes);
-    assert_eq!(futures::executor::block_on(api::image(&up, api::Source::Apod, start.into())).status, 404);
+    assert_eq!(
+        futures::executor::block_on(api::image(&up, api::Source::Apod, start.into())).status,
+        404
+    );
     assert_eq!(up.calls.borrow().len(), 2);
+}
+
+const NASA_ORIGINAL: &str = "https://assets.science.nasa.gov/content/dam/science/a.jpg";
+
+fn resized(ending: &str, side: u32) -> String {
+    format!("https://assets.science.nasa.gov/dynamicimage/assets/science/a.{ending}?w={side}&h={side}&fit=clip")
+}
+
+fn sizes(image: &str, width: f64, height: f64, bytes: u64) -> apod::Sizes {
+    apod::sizes(image, Some(apod::Original { width, height, bytes }))
+}
+
+/// Real pictures from December 2026
+#[test]
+fn nasa_pictures_are_never_enlarged() {
+    let original = NASA_ORIGINAL;
+    let small = sizes(original, 1280.0, 925.0, 101_257);
+    assert_eq!([&small.sd, &small.hd, &small.portrait], [original; 3]);
+    assert_eq!(
+        (small.thumb, small.pixels),
+        (resized("jpg", 480), Some((1280.0, 925.0)))
+    );
+
+    let large = sizes(original, 5300.0, 4000.0, 3_514_000);
+    assert_eq!(
+        (large.sd, large.hd, large.portrait),
+        (resized("jpg", 2048), resized("jpg", 3840), resized("jpg", 3840))
+    );
+    assert_eq!(large.pixels, Some((3840.0, 2898.0)));
+
+    let light = sizes(original, 4397.0, 4397.0, 294_000);
+    assert_eq!((light.hd.as_str(), light.portrait), (original, resized("jpg", 3840)));
+    assert_eq!(light.pixels, Some((3840.0, 3840.0)));
+
+    let heavy = sizes(original, 2880.0, 3840.0, 4_326_000);
+    assert_eq!((heavy.hd, heavy.portrait), (resized("jpg", 3840), resized("jpg", 3840)));
+
+    let tiny = sizes(original, 360.0, 384.0, 9_000);
+    assert_eq!(tiny.thumb, resized("jpg", 384));
+
+    let png = sizes(&original.replace(".jpg", ".png"), 2610.0, 1737.0, 10_942_000);
+    assert_eq!((png.sd, png.hd), (resized("png", 1280), resized("png", 1280)));
+    assert_eq!(png.pixels, Some((1280.0, 852.0)));
+
+    let unknown = apod::sizes(original, None);
+    assert_eq!(
+        (unknown.sd, unknown.portrait, unknown.pixels),
+        (resized("jpg", 2048), resized("jpg", 3840), None)
+    );
+}
+
+/// The list reads only the start of a file, and never the whole of one
+#[test]
+fn nasa_picture_sizes_come_from_the_start_of_the_file() {
+    let png = "\u{89}PNG\r\n\u{1a}\n\0\0\0\rIHDR\0\0\u{0a}\u{32}\0\0\u{06}\u{c9}";
+    let listed = |status: u16, range: &str| {
+        let feed = serde_json::json!([{ "date": "2026-12-29", "title": "T", "hdurl": NASA_ORIGINAL }]);
+        let up = mock(&serde_json::json!({
+            "GET https://science.nasa.gov/wp-json/wp/v2/apod-basic?per_page=25": {
+                "status": 200, "headers": { "content-type": "application/json" }, "body": feed.to_string() },
+            format!("START {NASA_ORIGINAL}"): { "status": status, "body": png,
+                "headers": { "content-type": "image/png", "content-range": range } },
+        }));
+        let list = futures::executor::block_on(apod::list(&up)).unwrap();
+        assert_eq!(list.len(), 1, "it is listed either way");
+        serde_json::from_str::<Value>(&list[0].stringify()).unwrap()["size"].clone()
+    };
+    assert_eq!(listed(206, "bytes 0-65535/900000"), serde_json::json!([2610, 1737]));
+    assert_eq!(listed(200, ""), Value::Null, "the server sent the whole file");
+    assert_eq!(
+        listed(206, "bytes 0-899999/900000"),
+        Value::Null,
+        "more than was asked for"
+    );
+    assert_eq!(listed(206, "nonsense"), Value::Null);
 }

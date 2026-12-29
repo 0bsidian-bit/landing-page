@@ -42,6 +42,8 @@ export interface Picture {
   credit?: string;
   link?: string | null;
   src: { thumb: string; sd: string; hd: string; portrait: string };
+  /** Width and height in pixels of the detail it really has, when the API knows */
+  size?: [number, number];
 }
 
 /** What a picture looks like, measured from its thumbnail */
