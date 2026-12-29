@@ -7,7 +7,7 @@ const LIGHT_UI_LUM = 0.35;   // above this, after dimming, the page switches to 
 
 // ── Picture of the day (NASA or Bing, passed through the worker) ─────────────
 
-const PICTURE_FEED_VERSION = 6; // bump when the worker's list format changes, to skip stale caches
+const PICTURE_FEED_VERSION = 7; // same as LIST_VERSION in src/worker/api.rs; bump both when the list changes
 const MAX_STRETCH = 1.3; // a picture enlarged more than this looks soft
 const PICTURE_SOURCES: Record<PictureSourceId, { who: string; picture: string }> = {
   apod: { who: 'NASA', picture: 'NASA\u2019s space picture' },

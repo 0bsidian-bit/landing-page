@@ -188,8 +188,10 @@ fn requests_match_js() {
         let market = s["env"].get("BING_MARKET");
         let reply = futures::executor::block_on(async {
             let plan = api::plan::<MockResponse>(method, url)?;
-            // The edge cache is always empty in the recording; the key it was asked for counts
+            // The edge cache is always empty in the recording; the key it was asked for counts.
+            // The recorded keys have no list version (see `stored_lists_are_versioned`).
             if let Some(key) = api::cache_key(url, &plan) {
+                let key = key.replace(&format!("&v={}", api::LIST_VERSION), "");
                 up.calls.borrow_mut().push(format!("CACHE {key}"));
             }
             match plan {
@@ -411,4 +413,18 @@ fn nasa_picture_sizes_come_from_the_start_of_the_file() {
         "more than was asked for"
     );
     assert_eq!(listed(206, "nonsense"), Value::Null);
+}
+
+#[test]
+fn stored_lists_are_versioned() {
+    // Only the worker's own version counts, so a visitor can't ask for a list of their own
+    let url = "https://example.com/api/wallpaper?source=apod&v=1&x=2";
+    let plan = api::plan::<MockResponse>("GET", url).unwrap();
+    assert_eq!(
+        api::cache_key(url, &plan).unwrap(),
+        format!("https://example.com/api/wallpaper?source=apod&v={}", api::LIST_VERSION)
+    );
+    // The page asks with the same number, so the browser's copy is skipped too
+    let page = include_str!("../src/site/wallpaper.ts");
+    assert!(page.contains(&format!("PICTURE_FEED_VERSION = {};", api::LIST_VERSION)));
 }
