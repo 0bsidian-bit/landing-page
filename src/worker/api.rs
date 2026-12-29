@@ -18,6 +18,9 @@ use crate::js::{self, JsStr, Json, is_ws, js};
 use crate::pixels;
 
 pub const LIST_TTL_S: u32 = 1800; // photos change once a day; check every half hour
+/// Bump when the list changes shape or picks pictures differently, so a stored list from before a
+/// deploy isn't served after it. The page asks with the same number (`PICTURE_FEED_VERSION`).
+pub const LIST_VERSION: &str = "7";
 pub const IMAGE_TTL_S: u32 = 7 * 86400; // image URLs never change content
 const BING_ORIGIN: &str = "https://www.bing.com";
 const BING_DEFAULT_MARKET: &str = "en-US";
@@ -1247,7 +1250,7 @@ pub fn cache_key<R>(request_url: &str, plan: &Plan<R>) -> Option<String> {
     let params: Vec<(&str, &str)> = match plan {
         Plan::Reply(_) => return None,
         Plan::Icon(host) => vec![("host", host)],
-        Plan::List(source) => vec![("source", source.name())],
+        Plan::List(source) => vec![("source", source.name()), ("v", LIST_VERSION)],
         Plan::Image(source, upstream) => vec![("source", source.name()), ("upstream", upstream)],
     };
     let mut url = Url::parse(request_url).ok()?;
