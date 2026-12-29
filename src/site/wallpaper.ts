@@ -36,7 +36,7 @@ export class Wallpaper {
     status: HTMLElement | null;
     captionTitle: HTMLElement | null;
     captionText: HTMLElement | null;
-    captionLink: HTMLAnchorElement | null;
+    links: HTMLAnchorElement[];
     captionCredit: HTMLElement | null;
     now: HTMLElement | null;
   };
@@ -77,7 +77,7 @@ export class Wallpaper {
       status: byId('wallStatus'),
       captionTitle: byId('captionTitle'),
       captionText: byId('captionText'),
-      captionLink: byId<HTMLAnchorElement>('captionLink'),
+      links: ['captionLink', 'wallNowLink'].map(id => byId<HTMLAnchorElement>(id)).filter(a => !!a),
       captionCredit: byId('captionCredit'),
       now: byId('wallNow')
     };
@@ -467,7 +467,7 @@ export class Wallpaper {
 
   // The museum label in the corner: the picture's title, caption and credit, or the scene's
   updateCaption(): void {
-    const { captionTitle, captionText, captionLink } = this.els;
+    const { captionTitle, captionText, links } = this.els;
     const img = this.current;
     if (!img && this.scenery.held) return; // still loading, so there is nothing to name yet
     if (captionTitle) captionTitle.textContent = img ? (img.title || 'Picture of the day') : this.scenery.scene.label;
@@ -477,13 +477,13 @@ export class Wallpaper {
       : `${this.scenery.scene.caption} Painted in your browser.`;
     if (captionText) captionText.textContent = text;
     if (this.els.captionCredit) this.els.captionCredit.textContent = img?.credit ?? '';
-    // The whole title and credit, for screens too small to show them in the corner
+    // The Picture panel has all of it; phones have it only there
     if (this.els.now) this.els.now.textContent = img ? [img.title, text, img.credit].filter(Boolean).join(' · ') : '';
-    if (captionLink) {
-      // Only ever a web address, even if the picture list were tampered with
-      const link = typeof img?.link === 'string' && /^https:\/\//i.test(img.link) ? img.link : null;
-      captionLink.hidden = !link;
-      if (link) captionLink.href = link;
+    // Only ever a web address, even if the picture list were tampered with
+    const link = typeof img?.link === 'string' && /^https:\/\//i.test(img.link) ? img.link : null;
+    for (const a of links) {
+      a.hidden = !link;
+      if (link) a.href = link;
     }
   }
 

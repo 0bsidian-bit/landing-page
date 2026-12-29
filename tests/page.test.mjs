@@ -52,10 +52,12 @@ async function open(options = {}) {
 const focused = page => page.evaluate(() => document.activeElement.id || document.activeElement.textContent.trim());
 const names = page => page.locator('#shortcutList .shortcut-name').allTextContents();
 
-test('the picture is named and credited, on a phone too', async () => {
+test('on a phone the Picture panel names and credits the picture', async () => {
   const { page, errors, close } = await open({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
-  assert.equal(await page.locator('#captionCredit').isVisible(), true);
-  assert.match(await page.locator('#wallNow').textContent(), /A test nebula.*A\. Person/);
+  assert.equal(await page.locator('#caption').isVisible(), false);
+  await page.tap('#backgroundBtn');
+  assert.match(await page.locator('#wallNow').innerText(), /A test nebula.*A\. Person/s);
+  assert.equal(await page.locator('#wallNowLink').isVisible(), true);
   assert.equal(await page.locator('h1').count(), 1);
   assert.deepEqual(errors, []);
   await close();
@@ -110,7 +112,7 @@ test('panels take focus and Escape gives it back', async () => {
 
 test('Tab stays out of the page behind a popup', async () => {
   const { page, close } = await open();
-  await page.click('#aboutLink');
+  await page.click('#brandLink');
   await page.waitForTimeout(200);
   for (let i = 0; i < 8; i++) {
     await page.keyboard.press('Tab');
@@ -170,17 +172,18 @@ test('on phones the shortcuts sit over the search, and "Add" comes with editing'
     const row = await page.locator('.shortcut').last().boundingBox();
     const bar = await page.locator('#searchForm').boundingBox();
     assert.ok(row.y + row.height <= bar.y, `${viewport.width}px wide`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), true, 'nothing to scroll');
     assert.equal(await page.locator('.shortcut-add, .shortcut-edit').filter({ visible: true }).count(), 0);
     await page.locator('#settingsBtn').tap();
     await page.locator('#shortcutsEditBtn').tap();
     const done = await page.getByRole('button', { name: 'Done' }).boundingBox();
-    assert.ok(done.y >= bar.y + bar.height && done.y + done.height <= viewport.height);
+    assert.ok(done.y >= bar.y && done.y + done.height <= bar.y + bar.height, 'Done takes the search bar\'s place');
     await page.locator('.shortcut-add').tap();
     assert.equal(await page.locator('#shortcutForm').isVisible(), true);
     await page.locator('#shortcutCancel').tap();
     await page.getByRole('button', { name: 'Done' }).tap();
     assert.equal(await page.locator('.shortcut-add').isVisible(), false);
-    assert.equal(await page.locator('#caption').isVisible(), true);
+    assert.equal(await page.locator('#searchForm').isVisible(), true);
     await close();
   }
 });
