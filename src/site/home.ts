@@ -185,6 +185,18 @@ export class Home {
     };
     flag('setSuggest', 'suggest', () => this.closeSuggestions());
     flag('setRemember', 'remember', () => { if (!this.prefs.remember) this.forgetRecent(); });
+    // On touch screens this is the way in: "Edit shortcuts" shows on the page only with a mouse
+    byId('shortcutsEditBtn')?.addEventListener('click', () => {
+      window.app?.sheets.settings.close();
+      this.closeLinkForm();
+      if (!this.prefs.links.length) {
+        this.openLinkForm(null);
+        return;
+      }
+      this.list?.classList.add('is-editing');
+      this.renderLinks();
+      this.list?.querySelector<HTMLElement>('.shortcut-edit')?.focus();
+    });
     byId('recentClearBtn')?.addEventListener('click', () => {
       const before = this.recent;
       if (!before.length) {

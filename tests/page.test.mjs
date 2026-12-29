@@ -85,7 +85,7 @@ test('shortcuts can be added, renamed, moved and removed', async () => {
   await page.click('#shortcutForm [type=submit]');
   assert.equal((await names(page)).at(-2), 'BNF');
 
-  await page.getByRole('button', { name: 'Edit shortcuts' }).click();
+  await page.locator('.shortcut-edit').click();
   await page.locator('.shortcut a', { hasText: 'BNF' }).click();
   await page.fill('#shortcutName', 'Formulary');
   await page.click('#shortcutForm [type=submit]');
@@ -169,12 +169,18 @@ test('on phones the shortcuts sit over the search, and "Add" comes with editing'
     await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished))); // they arrive from below
     const row = await page.locator('.shortcut').last().boundingBox();
     const bar = await page.locator('#searchForm').boundingBox();
-    const edit = await page.locator('.shortcut-edit').boundingBox();
-    assert.ok(row.y + row.height <= bar.y && bar.y + bar.height <= edit.y, `${viewport.width}px wide`);
-    assert.equal(await page.locator('.shortcut-add').isVisible(), false);
-    await page.locator('.shortcut-edit').tap();
+    assert.ok(row.y + row.height <= bar.y, `${viewport.width}px wide`);
+    assert.equal(await page.locator('.shortcut-add, .shortcut-edit').filter({ visible: true }).count(), 0);
+    await page.locator('#settingsBtn').tap();
+    await page.locator('#shortcutsEditBtn').tap();
+    const done = await page.getByRole('button', { name: 'Done' }).boundingBox();
+    assert.ok(done.y >= bar.y + bar.height && done.y + done.height <= viewport.height);
     await page.locator('.shortcut-add').tap();
     assert.equal(await page.locator('#shortcutForm').isVisible(), true);
+    await page.locator('#shortcutCancel').tap();
+    await page.getByRole('button', { name: 'Done' }).tap();
+    assert.equal(await page.locator('.shortcut-add').isVisible(), false);
+    assert.equal(await page.locator('#caption').isVisible(), true);
     await close();
   }
 });

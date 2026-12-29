@@ -367,6 +367,7 @@ button, a, input, textarea, select { touch-action: manipulation; }
 .code-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 .code-list .delete-btn { opacity: 1; }
 .code-form { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+#shortcutsEditBtn,
 #recentClearBtn,
 #dashBtn { align-self: flex-start; margin-left: 0; }
 
@@ -549,17 +550,19 @@ button, a, input, textarea, select { touch-action: manipulation; }
 /* Touch screens have no hover, so removing is a mode there */
 /* It hangs under the row and takes no room there */
 .shortcuts-row li.shortcut-edit-row { position: absolute; top: 100%; left: 0; right: 0; padding-top: 8px; text-align: center; }
-.shortcut-edit { min-height: 26px; }
+.shortcut-edit { min-height: 26px; padding-inline: 12px; }
 /* With a mouse, "Edit shortcuts" stays out of sight until the shortcuts are in use */
 .shortcuts-row li.shortcut-edit-row { opacity: 0; transition: opacity 0.2s; }
 .shortcuts-row:hover li.shortcut-edit-row,
 .shortcuts-row:focus-within li.shortcut-edit-row,
 .shortcuts-row.is-editing li.shortcut-edit-row { opacity: 1; }
 @media (hover: none) {
-  .shortcuts-row li.shortcut-edit-row { opacity: 1; }
+  /* Settings has the way in, so the page shows only "Done" */
+  .shortcuts-row:not(.is-editing) li.shortcut-edit-row { display: none; }
   .shortcut-edit { min-height: 36px; }
   .shortcut .delete-btn { display: none; }
   .shortcuts-row.is-editing .delete-btn { display: block; opacity: 1; }
+  .shortcut .delete-btn::after { content: ''; position: absolute; inset: -6px; } /* a finger's width */
 }
 
 .shortcut-form {
@@ -1152,25 +1155,17 @@ kbd {
   .clock { text-align: center; }
   .clock-digits { justify-content: center; margin-left: 0; font-size: clamp(76px, 24vw, 130px); }
 
-  .home { gap: 22px; padding-bottom: 38px; }
+  .home { gap: 22px; }
   .search { gap: 8px; padding: 0 6px 0 18px; }
   .search-icon { display: none; }
   .engine-name { font-size: 13px; }
-  .shortcuts-row { grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 16px; }
+  .shortcuts-row { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px 4px; }
   .shortcut a, .shortcut-add { gap: 7px; font-size: 12px; }
   .tile { width: min(52px, 14vw); height: min(52px, 14vw); border-radius: 15px; }
   .tile .site-icon { top: 21%; left: 21%; width: 58%; height: 58%; }
   .shortcut .delete-btn { right: calc(50% - 36px); }
   .shortcut-form input,
   .shortcut-form #shortcutUrl { flex: 1 0 100%; }
-
-  /* A footnote in one small line; the Picture panel has all of it */
-  .caption { gap: 8px; min-height: 24px; margin-top: 0; }
-  .caption-title { flex-shrink: 1; max-width: none; font-size: 12px; }
-  .caption-credit { flex: 0 1000 auto; font-size: 11px; }
-  .caption-links { gap: 12px; }
-  .caption-links a { padding: 5px 0; font-size: 11px; }
-  .caption-links .more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
   .sheet {
     top: auto;
@@ -1202,9 +1197,6 @@ kbd {
   .panel { gap: 14px; padding: 24px 24px 20px; }
   .prose { font-size: 15px; line-height: 1.55; }
   .prose h3 { margin-top: 2px; }
-
-  /* Keep iOS from zooming into focused inputs */
-  input, textarea, select { font-size: 16px !important; }
 }
 
 /* A phone on its side: about 300px tall, so the time and the search share the foot again */
@@ -1228,25 +1220,35 @@ kbd {
   .search { height: 48px; }
   .search-go { width: 38px; height: 38px; }
   .shortcut a, .shortcut-add { gap: 4px; }
-  .shortcuts-row { row-gap: 8px; }
-  .home { padding-bottom: 28px; }
-  .shortcut-edit { min-height: 28px; }
-  .caption { flex-direction: row; align-items: baseline; justify-content: flex-start; gap: 14px; min-height: 25px; margin-top: 0; }
-  .caption-title { max-width: 45%; }
-  .caption-links { margin: 0 0 0 auto; }
-  .sheet { top: 8px; bottom: 8px; z-index: 60; }
+  /* Two rows hold all twelve */
+  .shortcuts-row { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 4px; }
+  .tile { width: 44px; height: 44px; border-radius: 13px; }
+  .shortcut .delete-btn { right: calc(50% - 32px); }
+  .sheet { top: 8px; bottom: 8px; z-index: 60; padding-right: max(28px, env(safe-area-inset-right, 0px)); }
 }
 
-/* On a phone, either way up: the shortcuts over the search, and under it "Edit shortcuts",
-   which brings "Add" with it, so the row is only the shortcuts */
+/* On a phone, either way up: the shortcuts over the search. "Add" comes with editing, and so
+   does "Done", in the caption's place */
 @media (max-width: 720px), (orientation: landscape) and (max-height: 500px) {
-  /* It fades without moving: a transform would pull "Edit shortcuts" up under the row */
+  /* It fades without moving: a transform would pull "Done" up under the row */
   .home .shortcuts-row { order: -2; position: static; animation-name: fade-in; }
   .shortcut-form { order: -1; }
-  .shortcuts-row li.shortcut-edit-row { top: auto; bottom: 0; padding-top: 0; }
+  .shortcuts-row:not(.is-editing) li.shortcut-edit-row { display: none; }
+  .app:has(.shortcuts-row.is-editing) .caption { visibility: hidden; }
   .shortcuts-row:not(.is-editing) li:has(.shortcut-add):not(:first-child) { display: none; }
   /* A second row stands higher than the shade at the foot, so it brings its own */
-  .home:has(.shortcut:nth-child(6))::before { content: ''; inset: -12px -18px 40px; }
+  .home:has(.shortcut:nth-child(6)):has(#suggestList[hidden])::before { content: ''; inset: -12px -18px 0; }
+
+  /* A footnote in one small line; the Picture panel has all of it */
+  .caption { gap: 8px; min-height: 24px; margin-top: 0; }
+  .caption-title { flex-shrink: 1; max-width: none; font-size: 12px; }
+  .caption-credit { flex: 0 1000 auto; font-size: 11px; }
+  .caption-links { gap: 12px; }
+  .caption-links a { padding: 5px 0; font-size: 11px; }
+  .caption-links .more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  /* Keep iOS from zooming into focused inputs */
+  input, textarea, select { font-size: 16px !important; }
 }
 
 /* Suggestions cover the shortcuts, so those step back */
@@ -1296,9 +1298,8 @@ kbd {
 /* Short phones, such as Safari with its bars showing */
 @media (max-width: 720px) and (max-height: 700px) and (orientation: portrait) {
   .poster { gap: 10px; padding-top: 14px; }
-  .home { gap: 18px; padding-bottom: 32px; }
+  .home { gap: 18px; }
   .shortcuts-row { row-gap: 10px; }
-  .shortcut-edit { min-height: 28px; }
 }
 @media (max-width: 720px) and (max-height: 600px) and (orientation: portrait) {
   .poster { padding-top: 4px; }
