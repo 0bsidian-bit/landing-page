@@ -163,6 +163,22 @@ test('the controls leave the middle of the picture clear', async () => {
   }
 });
 
+test('on phones the shortcuts sit over the search, and "Add" comes with editing', async () => {
+  for (const viewport of [{ width: 393, height: 660 }, { width: 734, height: 343 }]) {
+    const { page, close } = await open({ viewport, hasTouch: true, isMobile: true });
+    await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished))); // they arrive from below
+    const row = await page.locator('.shortcut').last().boundingBox();
+    const bar = await page.locator('#searchForm').boundingBox();
+    const edit = await page.locator('.shortcut-edit').boundingBox();
+    assert.ok(row.y + row.height <= bar.y && bar.y + bar.height <= edit.y, `${viewport.width}px wide`);
+    assert.equal(await page.locator('.shortcut-add').isVisible(), false);
+    await page.locator('.shortcut-edit').tap();
+    await page.locator('.shortcut-add').tap();
+    assert.equal(await page.locator('#shortcutForm').isVisible(), true);
+    await close();
+  }
+});
+
 test('suggestions stay on screen: below the search bar, above it on phones', async () => {
   for (const [viewport, above] of [[{ width: 1440, height: 900 }, false], [{ width: 393, height: 660 }, true]]) {
     const { page, close } = await open({ viewport });

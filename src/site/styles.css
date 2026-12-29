@@ -1128,7 +1128,7 @@ kbd {
   .index { gap: 16px; }
   .index-link { font-size: 13px; letter-spacing: 0; }
 
-  /* The time at the top, the search and shortcuts in reach of a thumb */
+  /* The time at the top; at the foot, in reach of a thumb, the shortcuts and then the search */
   .poster {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr auto auto;
@@ -1152,22 +1152,25 @@ kbd {
   .clock { text-align: center; }
   .clock-digits { justify-content: center; margin-left: 0; font-size: clamp(76px, 24vw, 130px); }
 
-  .home { gap: 16px; }
+  .home { gap: 22px; padding-bottom: 38px; }
   .search { gap: 8px; padding: 0 6px 0 18px; }
   .search-icon { display: none; }
   .engine-name { font-size: 13px; }
-  .shortcuts-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .shortcut a, .shortcut-add { gap: 6px; font-size: 12px; }
-  .shortcuts-row li.shortcut-edit-row { position: static; grid-column: 1 / -1; padding-top: 0; }
+  .shortcuts-row { grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 16px; }
+  .shortcut a, .shortcut-add { gap: 7px; font-size: 12px; }
+  .tile { width: min(52px, 14vw); height: min(52px, 14vw); border-radius: 15px; }
+  .tile .site-icon { top: 21%; left: 21%; width: 58%; height: 58%; }
+  .shortcut .delete-btn { right: calc(50% - 36px); }
   .shortcut-form input,
   .shortcut-form #shortcutUrl { flex: 1 0 100%; }
 
-  /* A footnote: a line each, and the Picture panel has all of it. The height holds the
-     place of all three lines, so nothing moves when a picture arrives */
-  .caption { flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; min-height: 62px; margin-top: 0; }
-  .caption-title { max-width: 100%; font-size: 14px; }
-  .caption-credit { max-width: 100%; font-size: 12px; line-height: 1.4; }
-  .caption-links { margin: 2px 0 0; }
+  /* A footnote in one small line; the Picture panel has all of it */
+  .caption { gap: 8px; min-height: 24px; margin-top: 0; }
+  .caption-title { flex-shrink: 1; max-width: none; font-size: 12px; }
+  .caption-credit { flex: 0 1000 auto; font-size: 11px; }
+  .caption-links { gap: 12px; }
+  .caption-links a { padding: 5px 0; font-size: 11px; }
+  .caption-links .more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
   .sheet {
     top: auto;
@@ -1226,7 +1229,7 @@ kbd {
   .search-go { width: 38px; height: 38px; }
   .shortcut a, .shortcut-add { gap: 4px; }
   .shortcuts-row { row-gap: 8px; }
-  .shortcuts-row li.shortcut-edit-row { position: static; grid-column: 1 / -1; padding-top: 0; text-align: right; }
+  .home { padding-bottom: 28px; }
   .shortcut-edit { min-height: 28px; }
   .caption { flex-direction: row; align-items: baseline; justify-content: flex-start; gap: 14px; min-height: 25px; margin-top: 0; }
   .caption-title { max-width: 45%; }
@@ -1234,11 +1237,21 @@ kbd {
   .sheet { top: 8px; bottom: 8px; z-index: 60; }
 }
 
-/* Suggestions that open downwards cover the shortcuts, so those step back */
-.shortcuts-row { transition: opacity 0.25s ease; }
-@media (min-width: 721px) and (min-height: 501px) {
-  .app:has(#suggestList:not([hidden])) .shortcuts-row { opacity: 0; visibility: hidden; }
+/* On a phone, either way up: the shortcuts over the search, and under it "Edit shortcuts",
+   which brings "Add" with it, so the row is only the shortcuts */
+@media (max-width: 720px), (orientation: landscape) and (max-height: 500px) {
+  /* It fades without moving: a transform would pull "Edit shortcuts" up under the row */
+  .home .shortcuts-row { order: -2; position: static; animation-name: fade-in; }
+  .shortcut-form { order: -1; }
+  .shortcuts-row li.shortcut-edit-row { top: auto; bottom: 0; padding-top: 0; }
+  .shortcuts-row:not(.is-editing) li:has(.shortcut-add):not(:first-child) { display: none; }
+  /* A second row stands higher than the shade at the foot, so it brings its own */
+  .home:has(.shortcut:nth-child(6))::before { content: ''; inset: -12px -18px 40px; }
 }
+
+/* Suggestions cover the shortcuts, so those step back */
+.shortcuts-row { transition: opacity 0.25s ease; }
+.app:has(#suggestList:not([hidden])) .shortcuts-row { opacity: 0; visibility: hidden; }
 
 /* One arrival: the time, then the search, then the shortcuts */
 .clock,
@@ -1246,6 +1259,7 @@ kbd {
 .shortcuts-row { animation: arrive 0.6s var(--ease) backwards; }
 .search-wrap { animation-delay: 0.08s; }
 .shortcuts-row { animation-delay: 0.16s; }
+@keyframes fade-in { from { opacity: 0; } }
 @keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
 
 /* The narrowest phones keep the mark and drop the name, so the three tools fit */
@@ -1282,9 +1296,13 @@ kbd {
 /* Short phones, such as Safari with its bars showing */
 @media (max-width: 720px) and (max-height: 700px) and (orientation: portrait) {
   .poster { gap: 10px; padding-top: 14px; }
-  .home { gap: 14px; }
-  .shortcuts-row { row-gap: 8px; }
+  .home { gap: 18px; padding-bottom: 32px; }
+  .shortcuts-row { row-gap: 10px; }
   .shortcut-edit { min-height: 28px; }
+}
+@media (max-width: 720px) and (max-height: 600px) and (orientation: portrait) {
+  .poster { padding-top: 4px; }
+  .clock-digits { font-size: 64px; }
 }
 
 .text-btn,
