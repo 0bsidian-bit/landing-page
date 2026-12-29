@@ -72,7 +72,7 @@
   <div class="app" id="app">
 
     <header class="masthead">
-      <a class="brand" href="/" aria-label="0bsidian, home">
+      <a class="brand" id="brandLink" href="/about" aria-label="About 0bsidian" title="About 0bsidian">
         <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 2.9A8.37 8.37 0 0 1 12 17.4A8.37 8.37 0 0 1 12 2.9ZM20.66 17.9A8.37 8.37 0 0 1 8.1 10.65A8.37 8.37 0 0 1 20.66 17.9ZM3.34 17.9A8.37 8.37 0 0 1 15.9 10.65A8.37 8.37 0 0 1 3.34 17.9Z"/>
         </svg>
@@ -126,8 +126,8 @@
         <p class="caption-text" id="captionText"></p>
         <p class="caption-credit" id="captionCredit"></p>
         <p class="caption-links">
-          <a href="#" id="captionLink" target="_blank" rel="noopener" hidden>About<span class="more"> this picture</span></a>
-          <a href="#" id="aboutLink"><span class="more">About </span>0bsidian</a>
+          <a href="#" id="captionLink" target="_blank" rel="noopener" hidden>About this picture</a>
+          <a href="#" id="aboutLink">About 0bsidian</a>
         </p>
       </aside>
     </main>
@@ -144,7 +144,10 @@
     </header>
     <div class="sheet-scroll">
       <section class="group">
-        <p class="hint" id="wallNow"></p>
+        <div class="wall-now">
+          <p class="hint" id="wallNow"></p>
+          <a class="text-btn" href="#" id="wallNowLink" target="_blank" rel="noopener" hidden>About this picture</a>
+        </div>
         <fieldset class="source-list" id="wallSource">
           <legend class="label">Picture of the day</legend>
           <label class="source-option"><input type="radio" name="wallSource" value="apod"><span class="source-name">Space</span><span class="source-note">NASA's astronomy picture of the day</span></label>

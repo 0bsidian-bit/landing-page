@@ -51,7 +51,7 @@ class App {
       }),
       settings: new Sheet('settingsSheet', ['settingsBtn'])
     };
-    this.about = new Modal('aboutOverlay', { openers: ['aboutLink'] });
+    this.about = new Modal('aboutOverlay', { openers: ['brandLink', 'aboutLink'] });
 
     this.dashBtn = byId('dashBtn');
     this.dashBtn?.addEventListener('click', () => this.openDash());

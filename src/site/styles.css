@@ -367,6 +367,8 @@ button, a, input, textarea, select { touch-action: manipulation; }
 .code-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 .code-list .delete-btn { opacity: 1; }
 .code-form { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.wall-now { display: grid; gap: 4px; justify-items: start; }
+.wall-now .text-btn { margin-left: 0; }
 #shortcutsEditBtn,
 #recentClearBtn,
 #dashBtn { align-self: flex-start; margin-left: 0; }
@@ -1134,8 +1136,8 @@ kbd {
   /* The time at the top; at the foot, in reach of a thumb, the shortcuts and then the search */
   .poster {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr auto auto;
-    grid-template-areas: "main" "." "home" "caption";
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas: "main" "." "home";
     gap: 14px;
     padding-top: 26px;
   }
@@ -1202,11 +1204,11 @@ kbd {
 /* A phone on its side: about 300px tall, so the time and the search share the foot again */
 @media (orientation: landscape) and (max-height: 500px) {
   :root { --foot: 330px; }
-  .app { padding-top: max(8px, env(safe-area-inset-top, 0px)); padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+  .app { padding-top: max(8px, env(safe-area-inset-top, 0px)); padding-bottom: max(24px, env(safe-area-inset-bottom, 0px)); }
   .poster {
     grid-template-columns: minmax(0, 1fr) minmax(0, 60%);
-    grid-template-rows: 1fr auto auto;
-    grid-template-areas: ". ." "main home" "caption caption";
+    grid-template-rows: 1fr auto;
+    grid-template-areas: ". ." "main home";
     align-items: end;
     gap: 8px 24px;
     padding-top: 4px;
@@ -1228,24 +1230,20 @@ kbd {
 }
 
 /* On a phone, either way up: the shortcuts over the search. "Add" comes with editing, and so
-   does "Done", in the caption's place */
+   does "Done", in the search bar's place */
 @media (max-width: 720px), (orientation: landscape) and (max-height: 500px) {
   /* It fades without moving: a transform would pull "Done" up under the row */
   .home .shortcuts-row { order: -2; position: static; animation-name: fade-in; }
   .shortcut-form { order: -1; }
   .shortcuts-row:not(.is-editing) li.shortcut-edit-row { display: none; }
-  .app:has(.shortcuts-row.is-editing) .caption { visibility: hidden; }
+  .shortcuts-row li.shortcut-edit-row { top: auto; bottom: 0; padding-top: 0; }
+  .shortcuts-row .shortcut-edit { min-height: 48px; padding-inline: 32px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); }
+  .home:has(.shortcuts-row.is-editing:not([hidden])) .search-wrap { visibility: hidden; }
   .shortcuts-row:not(.is-editing) li:has(.shortcut-add):not(:first-child) { display: none; }
   /* A second row stands higher than the shade at the foot, so it brings its own */
   .home:has(.shortcut:nth-child(6)):has(#suggestList[hidden])::before { content: ''; inset: -12px -18px 0; }
 
-  /* A footnote in one small line; the Picture panel has all of it */
-  .caption { gap: 8px; min-height: 24px; margin-top: 0; }
-  .caption-title { flex-shrink: 1; max-width: none; font-size: 12px; }
-  .caption-credit { flex: 0 1000 auto; font-size: 11px; }
-  .caption-links { gap: 12px; }
-  .caption-links a { padding: 5px 0; font-size: 11px; }
-  .caption-links .more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .caption { display: none; } /* it's in the Picture panel */
 
   /* Keep iOS from zooming into focused inputs */
   input, textarea, select { font-size: 16px !important; }
