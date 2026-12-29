@@ -298,7 +298,7 @@ export class Home {
     Store.set(RECENT_KEY, this.recent);
   }
 
-  // ── Suggestions: your recent searches, then the web's, under the search bar ──
+  // ── Suggestions: your recent searches, then the web's, by the search bar ──
 
   setupSuggestions(): void {
     const input = this.input;
@@ -412,12 +412,16 @@ export class Home {
     this.input?.removeAttribute('aria-activedescendant');
   }
 
-  // End the list above the on-screen keyboard; two rows at the least, the rest scroll
+  // The list opens below the search bar, or above it on phones, where the bar is near the foot.
+  // Either way it stops at the edge of what the on-screen keyboard leaves in view; two rows at
+  // the least, the rest scroll
   fitSuggestions(): void {
     const list = this.suggestList;
     const view = window.visualViewport;
-    if (!view || !list || list.hidden) return;
-    const room = view.offsetTop + view.height - list.getBoundingClientRect().top - 8;
+    if (!view || !list || !this.input || list.hidden) return;
+    const { top, bottom } = list.getBoundingClientRect();
+    const above = bottom <= this.input.getBoundingClientRect().top;
+    const room = (above ? bottom - view.offsetTop : view.offsetTop + view.height - top) - 8;
     list.style.maxHeight = `${Math.max(102, Math.min(380, room))}px`;
   }
 

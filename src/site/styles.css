@@ -44,7 +44,6 @@
 
   --accent: #f2c94c;
   --accent-ink: #1d1603;
-  --rest: rgba(243, 241, 236, 0.82);
   --danger: #ff9b9b;
 
   --font-display: 'Bodoni Moda', 'Bodoni 72', Didot, 'Times New Roman', serif;
@@ -58,6 +57,7 @@
   --glass-strong: rgba(var(--shade-rgb), 0.62);
   --frost: blur(18px) saturate(1.3);
   --field: rgba(14, 14, 17, 0.86);
+  --foot: 400px; /* how far up the shade behind the time reaches */
 }
 
 /* Built-in scenes set their own accent; a photo overrides it inline */
@@ -80,7 +80,6 @@
   --shade-rgb: 248, 246, 242;
   --accent: #5a3fc2;
   --accent-ink: #ffffff;
-  --rest: rgba(18, 17, 20, 0.66);
   --danger: #c23b3b;
   --field: rgba(255, 255, 255, 0.88);
 }
@@ -142,7 +141,7 @@ button, a, input, textarea, select { touch-action: manipulation; }
   font-weight: 550;
 }
 
-/* ── Backdrop: photo or painted scene, a soft print under the sharp one ───── */
+/* ── Backdrop: photo or painted scene, shaded only where text sits ───── */
 
 .backdrop {
   position: fixed;
@@ -161,7 +160,7 @@ button, a, input, textarea, select { touch-action: manipulation; }
 .scene,
 .wall {
   opacity: 0;
-  transition: opacity 2s ease;
+  transition: opacity 0.7s ease;
 }
 .wall { background: var(--wall, none) center / cover no-repeat; }
 .wall::after {
@@ -177,9 +176,15 @@ button, a, input, textarea, select { touch-action: manipulation; }
 
 .backdrop-shade {
   background:
-    radial-gradient(ellipse 58% 62% at 50% 50%, rgba(var(--shade-rgb), 0.46), transparent 100%),
-    linear-gradient(to top, rgba(var(--shade-rgb), 0.66), transparent 30%),
-    linear-gradient(to bottom, rgba(var(--shade-rgb), 0.5), transparent 22%);
+    linear-gradient(to top,
+      rgba(var(--shade-rgb), 0.88),
+      rgba(var(--shade-rgb), 0.64) calc(var(--foot) * 0.5),
+      rgba(var(--shade-rgb), 0.3) calc(var(--foot) * 0.76),
+      transparent var(--foot)),
+    linear-gradient(to bottom,
+      rgba(var(--shade-rgb), 0.8),
+      rgba(var(--shade-rgb), 0.44) 64px,
+      transparent 150px);
 }
 
 /* ── Frame ───────────────────────────────────────────────────────────────── */
@@ -241,9 +246,9 @@ button, a, input, textarea, select { touch-action: manipulation; }
 .index-link {
   position: relative;
   padding: 6px 0;
-  color: var(--ink-2);
+  color: var(--ink);
+  text-shadow: 0 1px 8px rgba(var(--shade-rgb), 0.8);
   white-space: nowrap;
-  transition: color 0.2s;
 }
 .index-link::after {
   content: '';
@@ -257,35 +262,26 @@ button, a, input, textarea, select { touch-action: manipulation; }
   transform-origin: left;
   transition: transform 0.35s var(--ease);
 }
-.index-link:hover,
-.index-link[aria-expanded="true"] { color: var(--ink); }
+.index-link:hover::after,
 .index-link[aria-expanded="true"]::after { transform: scaleX(1); }
 
 /* ── Poster ──────────────────────────────────────────────────────────────── */
 
+/* The picture has the middle of the page: the search is near the top, the time at the foot */
 .poster {
   flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 1fr auto auto 1fr auto;
-  grid-template-areas:
-    "."
-    "main"
-    "home"
-    "."
-    "caption";
-  justify-items: center;
-  gap: 24px;
-  padding-top: 24px;
+  grid-template-rows: clamp(20px, 6vh, 84px) auto 1fr auto auto;
+  grid-template-areas: "." "home" "." "main" "caption";
 }
 
 /* The date over the clock */
 .date-line {
   min-height: 1.5em; /* holds its place until the date is written */
-  margin-bottom: 6px;
+  margin-bottom: 2px;
   font-size: 16px;
   font-weight: 550;
-  text-align: center;
   text-shadow: 0 1px 12px rgba(var(--shade-rgb), 0.7);
 }
 
@@ -293,11 +289,24 @@ button, a, input, textarea, select { touch-action: manipulation; }
 
 .home {
   grid-area: home;
-  width: min(100%, 720px);
+  justify-self: center;
+  position: relative;
+  z-index: 1; /* its suggestions go over the time */
+  width: min(100%, 600px);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 24px;
+  gap: 18px;
+}
+/* Shade that follows the search and however many shortcuts there are */
+.home::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -28px;
+  border-radius: 40px;
+  background: rgba(var(--shade-rgb), 0.74);
+  filter: blur(26px);
+  pointer-events: none;
 }
 .search-wrap {
   position: relative;
@@ -352,7 +361,7 @@ button, a, input, textarea, select { touch-action: manipulation; }
   gap: 12px;
   padding: 6px 0;
   border-bottom: 1px solid var(--line);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .code-list .site-icon { width: 18px; height: 18px; }
 .code-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
@@ -366,10 +375,10 @@ button, a, input, textarea, select { touch-action: manipulation; }
   align-items: center;
   gap: 12px;
   width: 100%;
-  height: 60px;
-  padding: 0 8px 0 20px;
+  height: 54px;
+  padding: 0 6px 0 20px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 999px;
   background: var(--glass-strong);
   -webkit-backdrop-filter: var(--frost);
   backdrop-filter: var(--frost);
@@ -424,7 +433,7 @@ button, a, input, textarea, select { touch-action: manipulation; }
   transform: rotate(45deg);
 }
 .engine:hover { color: var(--ink); }
-.engine:focus-within { outline: 1px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.engine:focus-within { outline: 1px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
 .engine select {
   position: absolute;
   inset: -8px 0;
@@ -440,12 +449,12 @@ button, a, input, textarea, select { touch-action: manipulation; }
 .engine.is-bang { color: var(--accent); }
 
 .search-go {
-  width: 44px;
-  height: 44px;
+  width: 42px;
+  height: 42px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  border-radius: 10px;
+  border-radius: 50%;
   color: var(--ink-3);
   transition: color 0.2s, background-color 0.2s;
 }
@@ -462,13 +471,14 @@ button, a, input, textarea, select { touch-action: manipulation; }
 }
 
 .shortcuts-row {
-  display: flex;
-  flex-wrap: wrap;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 76px));
   justify-content: center;
-  gap: 16px 8px;
+  gap: 14px 0;
 }
-.shortcuts-row li { position: relative; width: 84px; }
-.shortcuts-row:empty { min-height: 136px; } /* holds its place until the page script fills it */
+.shortcuts-row li { position: relative; }
+.shortcuts-row:empty { min-height: 70px; } /* holds its place until the page script fills it */
 .shortcut a,
 .shortcut-add {
   width: 100%;
@@ -477,11 +487,10 @@ button, a, input, textarea, select { touch-action: manipulation; }
   align-items: center;
   gap: 8px;
   border-radius: 12px;
-  color: var(--ink-2);
+  color: var(--ink);
   font-size: 13px;
   text-align: center;
   text-decoration: none;
-  transition: color 0.2s;
 }
 .shortcut-name {
   max-width: 100%;
@@ -493,24 +502,24 @@ button, a, input, textarea, select { touch-action: manipulation; }
 /* A light plate, so dark icons stay visible over any picture */
 .tile {
   position: relative;
-  width: 56px;
-  height: 56px;
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  border-radius: 18px;
+  border-radius: 13px;
   background: #fff; /* many site icons come on white, which would show as a square on anything else */
   color: #17161b;
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 600;
   text-shadow: none;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
   transition: transform 0.2s var(--ease), box-shadow 0.2s;
 }
 .tile::before { content: attr(data-initial); }
 .tile:has(.is-loaded)::before { content: none; }
-.tile .site-icon { position: absolute; top: 14px; left: 14px; }
+.tile .site-icon { position: absolute; top: 9px; left: 9px; width: 26px; height: 26px; }
 .site-icon { opacity: 0; object-fit: contain; }
 .site-icon.is-loaded { opacity: 1; }
 .tile--add {
@@ -524,14 +533,12 @@ button, a, input, textarea, select { touch-action: manipulation; }
   box-shadow: none;
 }
 .tile--add::before { content: '+'; }
-.shortcut a:hover,
-.shortcut-add:hover { color: var(--ink); }
 .shortcut a:hover .tile,
-.shortcut-add:hover .tile { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3); }
+.shortcut-add:hover .tile { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28); }
 .shortcut .delete-btn {
   position: absolute;
-  top: -7px;
-  right: 7px;
+  top: -8px;
+  right: calc(50% - 32px); /* centred on the tile's corner */
   width: 24px;
   height: 24px;
   border: 1px solid var(--line);
@@ -540,7 +547,9 @@ button, a, input, textarea, select { touch-action: manipulation; }
 }
 .shortcut:hover .delete-btn { opacity: 1; }
 /* Touch screens have no hover, so removing is a mode there */
-.shortcuts-row li.shortcut-edit-row { display: flex; justify-content: center; width: 100%; }
+/* It hangs under the row and takes no room there */
+.shortcuts-row li.shortcut-edit-row { position: absolute; top: 100%; left: 0; right: 0; padding-top: 8px; text-align: center; }
+.shortcut-edit { min-height: 26px; }
 /* With a mouse, "Edit shortcuts" stays out of sight until the shortcuts are in use */
 .shortcuts-row li.shortcut-edit-row { opacity: 0; transition: opacity 0.2s; }
 .shortcuts-row:hover li.shortcut-edit-row,
@@ -548,7 +557,7 @@ button, a, input, textarea, select { touch-action: manipulation; }
 .shortcuts-row.is-editing li.shortcut-edit-row { opacity: 1; }
 @media (hover: none) {
   .shortcuts-row li.shortcut-edit-row { opacity: 1; }
-  .shortcut-edit { min-height: 36px; padding: 0 16px; color: var(--ink-3); }
+  .shortcut-edit { min-height: 36px; }
   .shortcut .delete-btn { display: none; }
   .shortcuts-row.is-editing .delete-btn { display: block; opacity: 1; }
 }
@@ -556,71 +565,70 @@ button, a, input, textarea, select { touch-action: manipulation; }
 .shortcut-form {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   align-items: center;
   gap: 10px;
 }
-.shortcut-form input { width: 12em; }
-.shortcut-form #shortcutUrl { width: 18em; }
+.shortcut-form input { flex: 1 1 10em; }
+.shortcut-form #shortcutUrl { flex-grow: 2; }
 
-.clock .clock-digits { font-size: clamp(96px, min(24vh, 21vw), 280px); }
 .clock {
   grid-area: main;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
 }
-
-
-/* Breaks: breathe with the dot, 4 seconds in and 6 out */
 
 .clock-digits {
   display: flex;
   align-items: baseline;
-  margin: 0.13em 0 0;
+  margin: 0.13em 0 0 -0.03em; /* the 1 and 2 carry space on their left */
   font-family: var(--font-display);
   font-weight: 700;
   /* Text-size drawing of Bodoni: at display optical sizes the hairlines vanish into the picture */
   font-variation-settings: 'opsz' 18;
-  font-size: clamp(112px, min(34vh, 23vw), 400px);
+  font-size: clamp(76px, min(19vh, 11vw), 200px);
   line-height: 0.8;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.02em;
+  font-variant-numeric: proportional-nums lining-nums; /* tabular figures leave gaps round a 1 */
   text-shadow: 0 6px 70px rgba(var(--shade-rgb), 0.35);
   white-space: nowrap;
 }
 .clock-digits .colon {
   color: var(--accent);
-  margin: 0 0.01em;
+  margin: 0 0.04em;
 }
 
-
-
+/* One line along the foot: title and credit left, links right */
 .caption {
   grid-area: caption;
-  justify-self: start;
-  max-width: 420px;
+  min-width: 0;
+  min-height: 25px; /* holds its place until the picture is named */
+  margin-top: 28px;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: baseline;
+  gap: 14px;
+}
+.caption-title,
+.caption-credit {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .caption-title {
+  flex-shrink: 0;
+  max-width: 50%;
   font-family: var(--font-display);
   font-style: italic;
   font-size: 18px;
   line-height: 1.25;
 }
-.caption-text {
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--ink-2);
-}
+.caption-credit { font-size: 13px; color: var(--ink-2); }
+/* The Picture panel has the description */
+.caption-text { display: none; }
 .caption-links {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-top: 6px;
+  flex-shrink: 0;
+  gap: 16px;
+  margin-left: auto;
 }
 .caption-links a {
   font-size: 13px;
@@ -634,7 +642,7 @@ button, a, input, textarea, select { touch-action: manipulation; }
 
 /* ── Toasts ──────────────────────────────────────────────────────────────── */
 
-/* Top right, under the index, where neither view puts anything; beside an open sheet */
+/* Top right, under the index, where the page puts nothing; beside an open sheet */
 .toast-zone {
   position: fixed;
   z-index: 90;
@@ -718,6 +726,7 @@ body:has(.sheet.open) .toast-zone {
   font-family: var(--font-display);
   font-size: 34px;
   font-weight: 600;
+  font-variation-settings: 'opsz' 18; /* as on the clock: thicker hairlines */
   line-height: 1;
 }
 .sheet-close {
@@ -908,7 +917,7 @@ kbd {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
-  font-weight: 750;
+  font-weight: 700;
 }
 .btn--primary:hover { border-color: var(--accent); filter: brightness(1.08); }
 
@@ -963,10 +972,10 @@ kbd {
 .source-name {
   font-family: var(--font-display);
   font-style: italic;
-  font-size: 22px;
+  font-size: 18px;
   line-height: 1.1;
 }
-.source-note { font-size: 12.5px; color: var(--ink-3); }
+.source-note { font-size: 13px; color: var(--ink-3); }
 .source-option:hover,
 .source-option:has(input:checked) { color: var(--ink); }
 
@@ -992,7 +1001,7 @@ kbd {
   max-width: 100%;
   aspect-ratio: 3 / 2;
   object-fit: cover;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--fill);
   outline: 1px solid transparent;
   outline-offset: 3px;
@@ -1048,6 +1057,7 @@ kbd {
   font-family: var(--font-display);
   font-size: 40px;
   font-weight: 600;
+  font-variation-settings: 'opsz' 18;
   line-height: 1;
   text-wrap: balance;
 }
@@ -1067,7 +1077,7 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  font-size: 15.5px;
+  font-size: 15px;
   line-height: 1.65;
   color: var(--ink-2);
 }
@@ -1104,13 +1114,8 @@ kbd {
   .index { gap: 20px; }
 }
 
-@media (max-height: 760px) and (min-width: 721px) {
-  .poster { gap: 16px; padding-top: 12px; }
-
-  .clock .clock-digits { font-size: clamp(90px, 20vh, 200px); }
-  .tile { width: 48px; height: 48px; border-radius: 15px; }
-  .tile .site-icon { top: 10px; left: 10px; }
-  .caption-text { display: none; }
+@media (min-width: 721px) and (orientation: portrait) {
+  .clock-digits { font-size: 136px; }
 }
 
 @media (max-width: 720px) {
@@ -1123,28 +1128,46 @@ kbd {
   .index { gap: 16px; }
   .index-link { font-size: 13px; letter-spacing: 0; }
 
-  .poster { gap: 18px; padding-top: 22px; }
-  .search { gap: 8px; height: 56px; padding: 0 6px 0 16px; }
+  /* The time at the top, the search and shortcuts in reach of a thumb */
+  .poster {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto auto;
+    grid-template-areas: "main" "." "home" "caption";
+    gap: 14px;
+    padding-top: 26px;
+  }
+  .home::before { content: none; }
+  .suggest-list { top: auto; bottom: calc(100% + 8px); }
+  .backdrop-shade {
+    background:
+      linear-gradient(to top,
+        rgba(var(--shade-rgb), 0.92),
+        rgba(var(--shade-rgb), 0.74) 210px,
+        transparent 390px),
+      linear-gradient(to bottom,
+        rgba(var(--shade-rgb), 0.76),
+        rgba(var(--shade-rgb), 0.42) 170px,
+        transparent 310px);
+  }
+  .clock { text-align: center; }
+  .clock-digits { justify-content: center; margin-left: 0; font-size: clamp(76px, 24vw, 130px); }
+
+  .home { gap: 16px; }
+  .search { gap: 8px; padding: 0 6px 0 18px; }
   .search-icon { display: none; }
   .engine-name { font-size: 13px; }
-  .shortcuts-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; max-width: 340px; }
-  .shortcuts-row li, .shortcuts-row li.shortcut-edit-row { width: auto; }
-  .shortcuts-row li.shortcut-edit-row { grid-column: 1 / -1; }
-  .shortcuts-row:empty { min-height: 235px; }
-  .caption { justify-self: center; text-align: center; }
-  .caption { width: 100%; }
-  .caption-links { justify-content: center; }
+  .shortcuts-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .shortcut a, .shortcut-add { gap: 6px; font-size: 12px; }
+  .shortcuts-row li.shortcut-edit-row { position: static; grid-column: 1 / -1; padding-top: 0; }
   .shortcut-form input,
-  .shortcut-form #shortcutUrl { width: 100%; }
+  .shortcut-form #shortcutUrl { flex: 1 0 100%; }
 
-  .clock-digits { font-size: clamp(84px, 29vw, 170px); }
-  /* Air between the time and the search bar, less of it on the shortest screens */
-  .clock { margin-bottom: clamp(8px, calc((100dvh - 600px) * 0.5), 24px); }
-
-  .caption-text { display: none; }
-
-  /* Room for one line each of title, credit and links, so nothing moves when a picture arrives */
-  .caption { min-height: 68px; justify-content: flex-end; gap: 2px; }
+  /* A footnote: a line each, and the Picture panel has all of it. The height holds the
+     place of all three lines, so nothing moves when a picture arrives */
+  .caption { flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; min-height: 62px; margin-top: 0; }
+  .caption-title { max-width: 100%; font-size: 14px; }
+  .caption-credit { max-width: 100%; font-size: 12px; line-height: 1.4; }
+  .caption-links { margin: 2px 0 0; }
 
   .sheet {
     top: auto;
@@ -1162,11 +1185,8 @@ kbd {
     transform: translateY(100%);
   }
 
-  /* At the bottom on phones, where the search bar takes the full width at the top */
   .toast-zone,
   body:has(.sheet.open) .toast-zone {
-    top: auto;
-    bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 8px);
     left: 50%;
     right: auto;
     width: min(400px, calc(100vw - 32px));
@@ -1174,7 +1194,6 @@ kbd {
     align-items: center;
   }
   .toast { text-align: center; }
-  @keyframes toastIn { from { opacity: 0; transform: translateY(8px); } }
 
   /* Tighter, so the About popup fits a phone with the browser's bars showing */
   .panel { gap: 14px; padding: 24px 24px 20px; }
@@ -1185,28 +1204,41 @@ kbd {
   input, textarea, select { font-size: 16px !important; }
 }
 
-/* A phone on its side: about 300px tall, so the search and shortcuts need the room */
+/* A phone on its side: about 300px tall, so the time and the search share the foot again */
 @media (orientation: landscape) and (max-height: 500px) {
-  .app { padding-top: max(8px, env(safe-area-inset-top, 0px)); }
-  .poster { gap: 6px; padding-top: 4px; }
-  .home { gap: 10px; }
-  .date-line { margin-bottom: 0; font-size: 14px; }
-  .clock { margin-bottom: 4px; }
-  .clock-digits, .clock .clock-digits { font-size: 60px; }
+  :root { --foot: 330px; }
+  .app { padding-top: max(8px, env(safe-area-inset-top, 0px)); padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+  .poster {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 60%);
+    grid-template-rows: 1fr auto auto;
+    grid-template-areas: ". ." "main home" "caption caption";
+    align-items: end;
+    gap: 8px 24px;
+    padding-top: 4px;
+  }
+  .home { justify-self: stretch; width: auto; gap: 12px; }
+  .home::before { content: none; }
+  .suggest-list { top: auto; bottom: calc(100% + 8px); }
+  .clock { text-align: left; }
+  .date-line { font-size: 14px; }
+  .clock-digits { justify-content: flex-start; font-size: 64px; }
   .search { height: 48px; }
-  .tile { width: 44px; height: 44px; border-radius: 13px; }
-  .tile .site-icon { top: 8px; left: 8px; }
+  .search-go { width: 38px; height: 38px; }
   .shortcut a, .shortcut-add { gap: 4px; }
-  .shortcuts-row:empty { min-height: 66px; }
+  .shortcuts-row { row-gap: 8px; }
+  .shortcuts-row li.shortcut-edit-row { position: static; grid-column: 1 / -1; padding-top: 0; text-align: right; }
+  .shortcut-edit { min-height: 28px; }
+  .caption { flex-direction: row; align-items: baseline; justify-content: flex-start; gap: 14px; min-height: 25px; margin-top: 0; }
+  .caption-title { max-width: 45%; }
+  .caption-links { margin: 0 0 0 auto; }
   .sheet { top: 8px; bottom: 8px; z-index: 60; }
 }
 
-/* While suggestions are open, everything under them steps back */
-.shortcuts-row,
-.shortcut-form,
-.caption { transition: opacity 0.25s ease; }
-.app:has(#suggestList:not([hidden])) .shortcuts-row,
-.app:has(#suggestList:not([hidden])) .caption { opacity: 0; visibility: hidden; }
+/* Suggestions that open downwards cover the shortcuts, so those step back */
+.shortcuts-row { transition: opacity 0.25s ease; }
+@media (min-width: 721px) and (min-height: 501px) {
+  .app:has(#suggestList:not([hidden])) .shortcuts-row { opacity: 0; visibility: hidden; }
+}
 
 /* One arrival: the time, then the search, then the shortcuts */
 .clock,
@@ -1221,6 +1253,7 @@ kbd {
   .brand-name { display: none; }
   /* Room for the words being typed; the keyboard's own search key submits */
   .search-go { display: none; }
+  .search { padding-right: 16px; }
   /* The icon says which engine it is */
   .engine:has(.is-loaded) .engine-name { display: none; }
 }
@@ -1236,14 +1269,6 @@ kbd {
   }
 }
 
-.caption-credit { font-size: 12px; line-height: 1.4; color: var(--ink-2); }
-.caption-title {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-}
 .shortcut-moves { display: inline-flex; gap: 8px; }
 .visually-hidden {
   position: absolute;
@@ -1254,29 +1279,24 @@ kbd {
   white-space: nowrap;
 }
 
-/* Short phones: tighten up, so the picture's title and credit stay on screen */
-@media (max-width: 720px) and (max-height: 700px) {
-  .poster { gap: 10px; padding-top: 8px; }
+/* Short phones, such as Safari with its bars showing */
+@media (max-width: 720px) and (max-height: 700px) and (orientation: portrait) {
+  .poster { gap: 10px; padding-top: 14px; }
   .home { gap: 14px; }
-  .clock-digits, .clock .clock-digits { font-size: 72px; }
-  .date-line { margin-bottom: 2px; }
-  .tile { width: 46px; height: 46px; border-radius: 14px; }
-  .tile .site-icon { top: 9px; left: 9px; }
   .shortcuts-row { row-gap: 8px; }
-  .shortcuts-row:empty { min-height: 191px; }
   .shortcut-edit { min-height: 28px; }
 }
 
 .text-btn,
 .sheet-close { min-height: 24px; }
 .text-btn { text-decoration: underline; text-underline-offset: 3px; }
-.shortcut-edit { text-shadow: 0 1px 8px rgba(var(--shade-rgb), 0.9); color: var(--ink-2); }
+.shortcut-edit { text-shadow: 0 1px 8px rgba(var(--shade-rgb), 0.9); color: var(--ink); }
 
 /* A fade at the foot of a sheet shows there is more below; the space lets the last row clear it */
 .sheet-scroll {
-  padding-bottom: 32px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+  padding-bottom: 40px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
 }
 
 /* The page dims behind an open sheet */
@@ -1291,17 +1311,3 @@ kbd {
   transition: opacity 0.25s ease;
 }
 body:has(.sheet.open) .app::after { opacity: 1; }
-
-/* On phones the caption is a footnote: a line each, and the Picture sheet has all of it */
-@media (max-width: 720px) {
-  .caption-title { font-size: 14px; -webkit-line-clamp: 1; line-clamp: 1; }
-  .caption-credit {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 1;
-    line-clamp: 1;
-    overflow: hidden;
-    font-size: 11px;
-  }
-  .caption-links { margin-top: 2px; }
-}
