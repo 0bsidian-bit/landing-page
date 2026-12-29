@@ -1,6 +1,8 @@
 //! Runs the cases recorded from the JS worker (`tests/ref/record.mjs`) against the Rust port.
 //! Every function case must give the same `JSON.stringify` output, and every request the same
-//! status, headers, body and upstream requests.
+//! status, headers, body and upstream requests. The APOD allowlist deliberately changes 13
+//! imageSource cases, two apodImage cases, and the crafted list, NASA redirect and encoded
+//! upstream scenarios for URLs outside the allowed directories.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -256,4 +258,69 @@ fn icons_follow_only_googles_redirect() {
     assert_eq!(status("https://t1.gstatic.com/icon"), 200);
     assert_eq!(status("https://elsewhere.example/icon"), 404);
     assert_eq!(status("http://t1.gstatic.com/icon"), 404);
+}
+
+#[test]
+fn apod_image_route_allows_only_nasas_picture_directories() {
+    for (raw, canonical) in [
+        (
+            "http://APOD.NASA.GOV/apod/image/2610/a.jpg#photo",
+            "https://apod.nasa.gov/apod/image/2610/a.jpg",
+        ),
+        (
+            "https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/december/a b.jpg?w=480&h=480&fit=clip",
+            "https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/december/a%20b.jpg?w=480&h=480&fit=clip",
+        ),
+        (
+            "https://assets.science.nasa.gov/content/dam/science/missions/webb/science/2026/10/weic2620a.jpg",
+            "https://assets.science.nasa.gov/content/dam/science/missions/webb/science/2026/10/weic2620a.jpg",
+        ),
+    ] {
+        let url = apod_image_request(raw);
+        match api::plan::<MockResponse>("GET", &url).unwrap() {
+            Plan::Image(api::Source::Apod, upstream) => assert_eq!(upstream, canonical),
+            _ => panic!("expected an APOD image for {raw}"),
+        }
+    }
+    for raw in [
+        "https://www.nasa.gov/wp-content/uploads/a.jpg",
+        "https://images-assets.nasa.gov/image/a/a.jpg",
+        "https://other.nasa.gov/apod/image/2610/a.jpg",
+        "https://assets.science.nasa.gov.example/apod/image/2610/a.jpg",
+        "https://apod.nasa.gov/apod/astropix.html",
+        "https://assets.science.nasa.gov/dynamicimage/assets/other/a.jpg",
+    ] {
+        let url = apod_image_request(raw);
+        match api::plan::<MockResponse>("GET", &url).unwrap() {
+            Plan::Reply(reply) => assert_eq!(reply.status, 400, "{raw}"),
+            _ => panic!("expected the image route to refuse {raw}"),
+        }
+    }
+}
+
+fn apod_image_request(upstream: &str) -> String {
+    let mut url = url::Url::parse("https://example.com/api/wallpaper/image?source=apod").unwrap();
+    url.query_pairs_mut().append_pair("u", upstream);
+    url.into()
+}
+
+#[test]
+fn apod_image_proxy_checks_each_redirect() {
+    let start = "https://apod.nasa.gov/apod/image/2610/a.jpg";
+    let allowed = "https://assets.science.nasa.gov/content/dam/science/cds/apod/apod/2026/december/a.jpg";
+    let rejected = "https://other.nasa.gov/a.jpg";
+    let mut routes = serde_json::json!({
+        format!("GET {start}"): { "status": 302, "headers": { "location": allowed } },
+        format!("GET {allowed}"): { "status": 200, "headers": { "content-type": "image/jpeg" } },
+        format!("GET {rejected}"): { "status": 200, "headers": { "content-type": "image/jpeg" } },
+    });
+
+    let up = mock(&routes);
+    assert_eq!(futures::executor::block_on(api::image(&up, api::Source::Apod, start.into())).status, 200);
+    assert_eq!(up.calls.borrow().len(), 2);
+
+    routes[format!("GET {allowed}")] = serde_json::json!({ "status": 302, "headers": { "location": rejected } });
+    let up = mock(&routes);
+    assert_eq!(futures::executor::block_on(api::image(&up, api::Source::Apod, start.into())).status, 404);
+    assert_eq!(up.calls.borrow().len(), 2);
 }
