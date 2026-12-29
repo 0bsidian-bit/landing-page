@@ -7,7 +7,8 @@ const LIGHT_UI_LUM = 0.35;   // above this, after dimming, the page switches to 
 
 // ── Picture of the day (NASA or Bing, passed through the worker) ─────────────
 
-const PICTURE_FEED_VERSION = 5; // bump when the worker's list format changes, to skip stale caches
+const PICTURE_FEED_VERSION = 6; // bump when the worker's list format changes, to skip stale caches
+const MAX_STRETCH = 1.3; // a picture enlarged more than this looks soft
 const PICTURE_SOURCES: Record<PictureSourceId, { who: string; picture: string }> = {
   apod: { who: 'NASA', picture: 'NASA\u2019s space picture' },
   bing: { who: 'Bing', picture: 'Bing\u2019s photo' }
@@ -259,6 +260,9 @@ export class Wallpaper {
       const picked = images.find(img => img.id === pick.id);
       if (picked) return picked;
     }
+    // NASA's picture is some days only 900 pixels wide; then the newest sharp one stands in
+    const sharp = images.filter(img => Wallpaper.stretch(img) <= MAX_STRETCH);
+    if (sharp.length) images = sharp;
     if (!this.prefs.preferDark) return images[0];
     // Measured side by side; analyze() keeps what it measures, so this is quick the next time
     const measured = await Promise.all(images.map(img => this.analyze(img).then(s => ({ img, lum: s.lum }), () => null)));
@@ -272,11 +276,20 @@ export class Wallpaper {
     return darkest || images[0];
   }
 
-  // Portrait crop on tall screens, full resolution on large ones
+  // How much the picture is enlarged to fill the screen; 1 is pixel for pixel. Above two
+  // screen pixels a point the eye can't tell, so a phone isn't asked for more
+  static stretch(img: Picture): number {
+    if (!Array.isArray(img.size)) return 1;
+    const [w, h] = img.size;
+    if (!(w > 0 && h > 0)) return 1;
+    return Math.max(window.innerWidth / w, window.innerHeight / h) * Math.min(window.devicePixelRatio || 1, 2);
+  }
+
+  // Portrait crop on phones, full resolution on large screens
   static pickSrc(img: Picture): string {
-    if (window.innerHeight > window.innerWidth) return img.src.portrait;
+    if (window.innerHeight > window.innerWidth && window.innerWidth <= 720) return img.src.portrait;
     const dpr = window.devicePixelRatio || 1;
-    return window.innerWidth * dpr > 2200 ? img.src.hd : img.src.sd;
+    return Math.max(window.innerWidth, window.innerHeight) * dpr > 2200 ? img.src.hd : img.src.sd;
   }
 
   static loadImage(src: string): Promise<HTMLImageElement> {

@@ -15,6 +15,7 @@ use serde_json::Value;
 use url::{Url, form_urlencoded};
 
 use crate::js::{self, JsStr, Json, is_ws, js};
+use crate::pixels;
 
 pub const LIST_TTL_S: u32 = 1800; // photos change once a day; check every half hour
 pub const IMAGE_TTL_S: u32 = 7 * 86400; // image URLs never change content
@@ -31,6 +32,12 @@ const APOD_THUMB: f64 = 480.0; // longest side, in pixels, of each size offered
 const APOD_SD: f64 = 2048.0;
 const APOD_HD: f64 = 3840.0;
 const APOD_PNG: f64 = 1280.0;
+// NASA's own file looks better than its resized copies, which are squeezed hard, so it is used
+// where it isn't too heavy: (longest side in pixels, bytes)
+const APOD_SD_ORIGINAL: (f64, u64) = (APOD_SD, 1_500_000);
+const APOD_PORTRAIT_ORIGINAL: (f64, u64) = (APOD_HD, 1_500_000);
+const APOD_HD_ORIGINAL: (f64, u64) = (6000.0, 3_000_000);
+const APOD_START: usize = 64 * 1024; // enough of a file to find its size in pixels
 const APOD_PROBES: i32 = 36; // upstream requests allowed while looking them up (Workers cap subrequests at 50)
 const USER_AGENT: &str = "0bsidian/1.0 (+https://lokeshtewari.uk)";
 const MAX_REDIRECTS: u32 = 3; // image proxy: hops followed, each checked against the source's hosts
@@ -52,6 +59,8 @@ pub struct Fetch {
     pub user_agent: Option<&'static str>,
     /// `redirect: "manual"`: 3xx answers are returned instead of followed
     pub manual_redirect: bool,
+    /// Asks for only this many bytes from the start of the file
+    pub first_bytes: Option<usize>,
 }
 
 #[expect(
@@ -72,6 +81,7 @@ pub trait UpstreamResponse {
     fn status(&self) -> u16;
     fn header(&self, name: &str) -> Option<String>;
     async fn text(&mut self) -> Result<String, ()>;
+    async fn bytes(&mut self) -> Result<Vec<u8>, ()>;
     fn ok(&self) -> bool {
         (200..=299).contains(&self.status())
     }
@@ -314,6 +324,7 @@ pub mod bing {
                 accept: "application/json",
                 user_agent: None,
                 manual_redirect: false,
+                first_bytes: None,
             })
             .await
             .map_err(|_| Thrown("fetch failed"))?;
@@ -622,6 +633,7 @@ pub mod apod {
         method: &'static str,
         url: &str,
         accept: &'static str,
+        first_bytes: Option<usize>,
     ) -> Option<U::Response> {
         let left = budget.0.get();
         budget.0.set(left - 1);
@@ -634,16 +646,100 @@ pub mod apod {
             accept,
             user_agent: Some(USER_AGENT),
             manual_redirect: false,
+            first_bytes,
         })
         .await
         .ok()
     }
 
-    /// Whether the URL really answers with a picture a browser can show
-    async fn is_image<U: Upstream>(up: &U, budget: &Budget, url: &str) -> bool {
-        match upstream(up, budget, "HEAD", url, "image/*").await {
-            Some(res) => res.ok() && is_image_type(&res.header("content-type").unwrap_or_default()),
-            None => false,
+    /// A picture file as NASA has it
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct Original {
+        pub width: f64,
+        pub height: f64,
+        pub bytes: u64,
+    }
+
+    impl Original {
+        fn longest(&self) -> f64 {
+            self.width.max(self.height)
+        }
+    }
+
+    /// `Some` if the URL really answers with a picture a browser can show; inside, the file's
+    /// size, where the start of it tells
+    async fn look<U: Upstream>(up: &U, budget: &Budget, url: &str) -> Option<Option<Original>> {
+        let mut res = upstream(up, budget, "GET", url, "image/*", Some(APOD_START)).await?;
+        if !res.ok() || !is_image_type(&res.header("content-type").unwrap_or_default()) {
+            return None;
+        }
+        Some(original(&mut res).await)
+    }
+
+    async fn original<R: UpstreamResponse>(res: &mut R) -> Option<Original> {
+        // Any other answer is the whole file, which is never read
+        if res.status() != 206 {
+            return None;
+        }
+        // "bytes 0-65535/101257"
+        let range = res.header("content-range")?;
+        let (last, bytes) = range.strip_prefix("bytes 0-")?.split_once('/')?;
+        if last.parse::<usize>().ok()? >= APOD_START {
+            return None;
+        }
+        let bytes = bytes.parse().ok()?;
+        let (width, height) = pixels::size(&res.bytes().await.ok()?)?;
+        Some(Original {
+            width: width.into(),
+            height: height.into(),
+            bytes,
+        })
+    }
+
+    /// The addresses of one picture's sizes, and the pixels its two large ones both have
+    #[derive(Debug, PartialEq)]
+    pub struct Sizes {
+        pub thumb: String,
+        pub sd: String,
+        pub hd: String,
+        pub portrait: String,
+        pub pixels: Option<(f64, f64)>,
+    }
+
+    pub fn sizes(image: &str, file: Option<Original>) -> Sizes {
+        let Some(file) = file else {
+            return Sizes {
+                thumb: sized(image, APOD_THUMB),
+                sd: sized(image, APOD_SD),
+                hd: sized(image, APOD_HD),
+                portrait: sized(image, APOD_HD),
+                pixels: None,
+            };
+        };
+        let longest = file.longest();
+        let pick = |(side, bytes): (f64, u64), max: f64| {
+            if longest <= side && file.bytes <= bytes {
+                image.to_string()
+            } else {
+                sized(image, max.min(longest))
+            }
+        };
+        let hd = pick(APOD_HD_ORIGINAL, APOD_HD);
+        let portrait = pick(APOD_PORTRAIT_ORIGINAL, APOD_HD);
+        let shown = |address: &str| {
+            let png = image.to_ascii_lowercase().ends_with(".png");
+            match address == image {
+                true => longest,
+                false => longest.min(if png { APOD_PNG } else { APOD_HD }),
+            }
+        };
+        let scale = shown(&hd).min(shown(&portrait)) / longest;
+        Sizes {
+            thumb: sized(image, APOD_THUMB.min(longest)),
+            sd: pick(APOD_SD_ORIGINAL, APOD_SD),
+            hd,
+            portrait,
+            pixels: Some((js::round(file.width * scale), js::round(file.height * scale))),
         }
     }
 
@@ -666,7 +762,7 @@ pub mod apod {
     /// The picture on the day's classic page: `<a href="image/2610/Name.jpg"><img src="image/2610/Name_1024.jpg">`
     pub async fn page_image<U: Upstream>(up: &U, budget: &Budget, compact: &str) -> Option<String> {
         let url = format!("{APOD_PAGE}ap{}.html", &compact[2..]);
-        let mut res = upstream(up, budget, "GET", &url, "text/html").await?;
+        let mut res = upstream(up, budget, "GET", &url, "text/html", None).await?;
         if !res.ok() {
             return None;
         }
@@ -681,7 +777,12 @@ pub mod apod {
     /// hdurl is the full image (a still frame on video days) and url is usually the article.
     /// The feed sometimes gives a page, a logo placeholder or a missing file instead, so each
     /// one is checked, then the day's page on apod.nasa.gov is tried.
-    async fn find_image<U: Upstream>(up: &U, budget: &Budget, d: &Value, compact: Option<&str>) -> Option<String> {
+    async fn find_image<U: Upstream>(
+        up: &U,
+        budget: &Budget,
+        d: &Value,
+        compact: Option<&str>,
+    ) -> Option<(String, Option<Original>)> {
         let mut candidates: Vec<String> = Vec::new();
         for c in [image_source(d.get("hdurl")), image_source(d.get("url"))]
             .into_iter()
@@ -692,19 +793,23 @@ pub mod apod {
             }
         }
         for url in &candidates {
-            if is_image(up, budget, url).await {
-                return Some(url.clone());
+            if let Some(file) = look(up, budget, url).await {
+                return Some((url.clone(), file));
             }
         }
         let from_page = match compact {
             Some(c) => page_image(up, budget, c).await,
             None => None,
         }?;
-        (!candidates.contains(&from_page) && is_image(up, budget, &from_page).await).then_some(from_page)
+        if candidates.contains(&from_page) {
+            return None;
+        }
+        let file = look(up, budget, &from_page).await?;
+        Some((from_page, file))
     }
 
-    /// NASA's image host resizes on request ("…/dynamicimage/…?w=&h="). Ask for the size the
-    /// page needs, never larger than the original (the host would scale it up).
+    /// NASA's image host resizes on request ("…/dynamicimage/…?w=&h="), and scales up when asked
+    /// for more than the original has, so `max` should be no larger than that where it is known.
     pub fn sized(image: &str, max: f64) -> String {
         let Ok(mut url) = Url::parse(image) else {
             return image.to_string();
@@ -713,7 +818,7 @@ pub mod apod {
             return image.to_string();
         }
         // Originals under /content/dam/ are served as uploaded, often several times larger than
-        // they need to be. The same file under /dynamicimage/ is re-encoded and never scaled up.
+        // they need to be. The same file under /dynamicimage/ is re-encoded.
         if let Some(rest) = url.path().strip_prefix("/content/dam/") {
             let lower = rest.to_ascii_lowercase();
             if ![".jpg", ".jpeg", ".png"].iter().any(|end| lower.ends_with(end)) {
@@ -722,7 +827,11 @@ pub mod apod {
             let path = format!("/dynamicimage/assets/{rest}");
             url.set_path(&path);
             // The host can't turn a PNG into anything smaller, so a PNG is asked for at fewer pixels
-            let max = if lower.ends_with(".png") { max.min(APOD_PNG) } else { max };
+            let max = if lower.ends_with(".png") {
+                max.min(APOD_PNG)
+            } else {
+                max
+            };
             let size = js::number_to_string(max);
             url.set_query(Some(&format!("w={size}&h={size}&fit=clip")));
             url.set_fragment(None);
@@ -816,8 +925,9 @@ pub mod apod {
 
     pub async fn parse<U: Upstream>(up: &U, budget: &Budget, d: &Value) -> Option<Json> {
         let compact = day(d);
-        let image = find_image(up, budget, d, compact.as_deref()).await?;
-        let src = |max: f64| Json::str(&image_url(&[("source", "apod"), ("u", &sized(&image, max))]));
+        let (image, file) = find_image(up, budget, d, compact.as_deref()).await?;
+        let sizes = sizes(&image, file);
+        let src = |address: &str| Json::str(&image_url(&[("source", "apod"), ("u", address)]));
         let link = ["permalink", "url", "basic_html_url"]
             .iter()
             .find_map(|k| {
@@ -864,7 +974,7 @@ pub mod apod {
             _ => js(&image[image.len().saturating_sub(48)..]),
         };
         let title = text(d.get("title"), 200);
-        Some(Json::Obj(vec![
+        let mut fields = vec![
             ("id", Json::Str([js("apod:"), id_tail].concat())),
             ("date", Json::opt(compact)),
             ("title", Json::Str(title)),
@@ -874,13 +984,19 @@ pub mod apod {
             (
                 "src",
                 Json::Obj(vec![
-                    ("thumb", src(APOD_THUMB)),
-                    ("sd", src(APOD_SD)),
-                    ("hd", src(APOD_HD)),
-                    ("portrait", src(APOD_SD)),
+                    ("thumb", src(&sizes.thumb)),
+                    ("sd", src(&sizes.sd)),
+                    ("hd", src(&sizes.hd)),
+                    ("portrait", src(&sizes.portrait)),
                 ]),
             ),
-        ]))
+        ];
+        // The page passes over a picture too small for the screen
+        if let Some((w, h)) = sizes.pixels {
+            let number = |n: f64| Json::Raw(Value::from(n as u32));
+            fields.push(("size", Json::Arr(vec![number(w), number(h)])));
+        }
+        Some(Json::Obj(fields))
     }
 
     pub async fn list<U: Upstream>(up: &U) -> Result<Vec<Json>, Thrown> {
@@ -891,6 +1007,7 @@ pub mod apod {
                 accept: "application/json",
                 user_agent: Some(USER_AGENT),
                 manual_redirect: false,
+                first_bytes: None,
             })
             .await
             .map_err(|_| Thrown("fetch failed"))?;
@@ -986,7 +1103,9 @@ pub fn icon_host(host: &str) -> Option<String> {
         .rsplit('.')
         .next()
         .is_some_and(|t| t.starts_with(|c: char| c.is_ascii_alphabetic()));
-    let private = [".lan", ".local", ".internal", ".home", ".arpa", ".localhost", ".test"].iter().any(|end| host.ends_with(end));
+    let private = [".lan", ".local", ".internal", ".home", ".arpa", ".localhost", ".test"]
+        .iter()
+        .any(|end| host.ends_with(end));
     (!private && host.len() <= 100 && host.contains('.') && ends_in_word && host.split('.').all(label)).then_some(host)
 }
 
@@ -1005,6 +1124,7 @@ pub async fn icon<U: Upstream>(up: &U, host: &str) -> Reply<U::Response> {
             accept: "image/*",
             user_agent: Some(USER_AGENT),
             manual_redirect: true,
+            first_bytes: None,
         };
         let Ok(res) = up.fetch(request).await else {
             return error("Icon service unavailable", 502);
@@ -1065,6 +1185,7 @@ pub async fn suggest<U: Upstream>(up: &U, query: &str) -> Reply<U::Response> {
         accept: "application/json",
         user_agent: Some(USER_AGENT),
         manual_redirect: true,
+        first_bytes: None,
     };
     let unavailable = || error("Suggestions unavailable", 502);
     let Ok(mut res) = up.fetch(request).await else {
@@ -1167,6 +1288,7 @@ pub async fn image<U: Upstream>(up: &U, source: Source, url: String) -> Reply<U:
             accept: "image/*",
             user_agent: Some(USER_AGENT),
             manual_redirect: true,
+            first_bytes: None,
         };
         let Ok(res) = up.fetch(request).await else {
             return error("Photo service unavailable", 502);
@@ -1221,6 +1343,9 @@ mod suggest_tests {
         async fn text(&mut self) -> Result<String, ()> {
             Ok(self.1.to_string())
         }
+        async fn bytes(&mut self) -> Result<Vec<u8>, ()> {
+            Err(())
+        }
     }
     struct Fake(u16, &'static str);
     impl Upstream for Fake {
@@ -1245,7 +1370,10 @@ mod suggest_tests {
         assert_eq!(suggest_refusal("GET", Some("same-origin"), None, own), Some(405));
         assert_eq!(suggest_refusal("POST", Some("same-origin"), Some(own), own), None);
         assert_eq!(suggest_refusal("POST", None, Some(own), own), None);
-        assert_eq!(suggest_refusal("POST", None, Some("https://evil.example"), own), Some(403));
+        assert_eq!(
+            suggest_refusal("POST", None, Some("https://evil.example"), own),
+            Some(403)
+        );
         assert_eq!(suggest_refusal("POST", Some("cross-site"), None, own), Some(403));
         assert_eq!(suggest_refusal("POST", None, None, own), Some(403));
     }

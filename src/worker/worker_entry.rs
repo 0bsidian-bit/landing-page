@@ -19,6 +19,9 @@ impl Upstream for Net {
         if let Some(ua) = r.user_agent {
             headers.set("User-Agent", ua).map_err(|_| ())?;
         }
+        if let Some(n) = r.first_bytes {
+            headers.set("Range", &format!("bytes=0-{}", n - 1)).map_err(|_| ())?;
+        }
         let mut init = RequestInit::new();
         init.with_method(if r.method == "HEAD" { Method::Head } else { Method::Get })
             .with_headers(headers);
@@ -39,6 +42,9 @@ impl UpstreamResponse for Response {
     }
     async fn text(&mut self) -> std::result::Result<String, ()> {
         Response::text(self).await.map_err(|_| ())
+    }
+    async fn bytes(&mut self) -> std::result::Result<Vec<u8>, ()> {
+        Response::bytes(self).await.map_err(|_| ())
     }
 }
 
@@ -115,7 +121,10 @@ async fn list(key: String, ctx: &Context, source: api::Source, market: Option<Va
 /// `_headers` only covers static files, so the API's answers get theirs here
 fn secure(response: Response) -> Result<Response> {
     let headers = response.headers().clone();
-    headers.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")?;
+    headers.set(
+        "Content-Security-Policy",
+        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    )?;
     headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")?;
     headers.set("X-Frame-Options", "DENY")?;
     headers.set("X-Content-Type-Options", "nosniff")?;
@@ -129,9 +138,17 @@ async fn too_many(request: &Request, env: &Env, path: &str) -> bool {
     if !matches!(path, "/api/suggest" | "/api/icon" | "/api/wallpaper/image") {
         return false;
     }
-    let address = request.headers().get("cf-connecting-ip").ok().flatten().unwrap_or_default();
+    let address = request
+        .headers()
+        .get("cf-connecting-ip")
+        .ok()
+        .flatten()
+        .unwrap_or_default();
     match env.rate_limiter("LIMITER") {
-        Ok(limiter) => limiter.limit(format!("{path} {address}")).await.is_ok_and(|outcome| !outcome.success),
+        Ok(limiter) => limiter
+            .limit(format!("{path} {address}"))
+            .await
+            .is_ok_and(|outcome| !outcome.success),
         Err(_) => false,
     }
 }
@@ -184,7 +201,11 @@ async fn suggest(request: &mut Request) -> Result<Response> {
     }
     // A body longer than any search is turned away unread when it says its length
     let limit = api::SUGGEST_MAX_CHARS * 4;
-    if headers.get("content-length")?.and_then(|l| l.parse::<usize>().ok()).is_some_and(|l| l > limit) {
+    if headers
+        .get("content-length")?
+        .and_then(|l| l.parse::<usize>().ok())
+        .is_some_and(|l| l > limit)
+    {
         return Response::error("Too long", 413);
     }
     let mut bytes = Vec::new();
