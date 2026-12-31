@@ -5,7 +5,7 @@
 export type SceneId = 'forest' | 'horizon' | 'obsidian' | 'glacier';
 export type PictureSourceId = 'apod' | 'bing';
 export type WallSourceId = PictureSourceId | 'scene';
-export type EngineId = 'google' | 'duckduckgo' | 'bing' | 'pubmed' | 'wikipedia' | 'youtube';
+export type EngineId = 'google' | 'duckduckgo' | 'bing' | 'pubmed' | 'wikipedia' | 'youtube' | 'searxng';
 export type Tone = 'light' | 'dark';
 export type Rgb = [number, number, number];
 export type Hsl = [number, number, number];

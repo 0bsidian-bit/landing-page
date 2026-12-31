@@ -28,6 +28,7 @@ const DEFAULT_SHORTCUTS: readonly Shortcut[] = [
 function siteIcon(url: string): HTMLImageElement | null {
   let host = '';
   try { host = new URL(url.replace('%s', '')).hostname; } catch { return null; }
+  if (host === new URL(ENGINES.searxng.url).hostname) return null;
   const img = document.createElement('img');
   img.className = 'site-icon';
   img.alt = '';
@@ -276,6 +277,7 @@ export class Home {
 
   renderEngine(): void {
     if (this.engineSelect) this.engineSelect.value = this.prefs.engine;
+    if (this.prefs.engine === 'searxng') this.closeSuggestions();
     this.renderTarget();
     if (this.input) this.input.setAttribute('aria-label', `Search ${ENGINES[this.prefs.engine].label}, or type an address`);
   }
@@ -331,7 +333,7 @@ export class Home {
     clearTimeout(this.suggestTimer);
     const bang = /^(![a-z0-9]+\s+)(.*)$/i.exec(typed);
     const words = bang ? bang[2] : typed;
-    const ask = this.prefs.suggest && !!words && !words.startsWith('!')
+    const ask = this.prefs.engine !== 'searxng' && this.prefs.suggest && !!words && !words.startsWith('!')
       && words.length <= MAX_SUGGEST_QUERY && !addressFrom(words);
     const known = ask ? this.answers.get(words) : undefined;
     if (known) {

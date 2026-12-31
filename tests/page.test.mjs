@@ -76,6 +76,28 @@ test('suggestions appear and Enter searches', async () => {
   await close();
 });
 
+test('SearXNG is remembered and searches the NAS directly', async () => {
+  const { page, close } = await open();
+  const requests = [];
+  page.on('request', request => requests.push(new URL(request.url())));
+  await page.getByRole('combobox', { name: 'Search engine' }).selectOption({ label: 'SearXNG' });
+  await page.reload();
+  const input = page.getByRole('combobox', { name: 'Search SearXNG, or type an address' });
+  assert.equal(await page.locator('#searchEngine').inputValue(), 'searxng');
+  await page.clock.install();
+  await input.fill('café & tea #1');
+  await page.clock.runFor(100);
+  await page.route('https://search.lokeshtewari.uk/search?*', route => route.fulfill({ body: 'ok' }));
+  await input.press('Enter');
+  await page.waitForURL('https://search.lokeshtewari.uk/search?*');
+  const results = new URL(page.url());
+  assert.equal(results.searchParams.get('q'), 'café & tea #1');
+  assert.equal(requests.some(url => url.pathname === '/api/suggest'), false, 'no web suggestions for SearXNG queries');
+  assert.equal(requests.some(url => url.pathname === '/api/icon' && url.searchParams.get('host') === results.hostname), false,
+    'no favicon lookup for the NAS host');
+  await close();
+});
+
 test('shortcuts can be added, renamed, moved and removed', async () => {
   const { page, close } = await open();
   await page.click('.shortcut-add');
