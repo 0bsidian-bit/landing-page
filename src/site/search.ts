@@ -9,7 +9,8 @@ export const ENGINES: Record<EngineId, { label: string; url: string }> = {
   bing:       { label: 'Bing',       url: 'https://www.bing.com/search?q=' },
   pubmed:     { label: 'PubMed',     url: 'https://pubmed.ncbi.nlm.nih.gov/?term=' },
   wikipedia:  { label: 'Wikipedia',  url: 'https://en.wikipedia.org/w/index.php?search=' },
-  youtube:    { label: 'YouTube',    url: 'https://www.youtube.com/results?search_query=' }
+  youtube:    { label: 'YouTube',    url: 'https://www.youtube.com/results?search_query=' },
+  searxng:    { label: 'SearXNG',    url: 'https://search.lokeshtewari.uk/search?q=' }
 };
 // "!yt lofi" searches YouTube once, whatever engine is selected
 export const BANGS: Record<string, EngineId> = { g: 'google', ddg: 'duckduckgo', b: 'bing', pm: 'pubmed', w: 'wikipedia', yt: 'youtube' };

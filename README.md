@@ -5,6 +5,7 @@ A search homepage set on a new picture every day. It runs on Cloudflare Workers 
 ## Features
 
 - **Search.** Google, DuckDuckGo, Bing, PubMed, Wikipedia or YouTube, with `!g` `!ddg` `!b` `!pm` `!w` `!yt` bangs. The engine name follows a bang as you type it, and typing an address like `github.com` goes straight there.
+- **SearXNG.** The engine menu also opens searches directly on `search.lokeshtewari.uk` from the local network or Tailnet.
 - **Suggestions and recent searches** under the bar, with arrow keys to pick. Both can be turned off in settings.
 - **Your own shortcodes,** such as `!bnf`, for any site with a search address (`%s` marks where the words go).
 - **Shortcuts.** Up to 12 tiles with each site's icon (`Alt` + `1`–`9`). A removed tile can be undone.
@@ -13,7 +14,7 @@ A search homepage set on a new picture every day. It runs on Cloudflare Workers 
 
 ## Privacy
 
-Everything a visitor saves (shortcuts, shortcodes, settings, recent searches) stays in their browser's `localStorage`. There are no accounts, analytics, cookies or third-party scripts. Searches go straight from the browser to the chosen engine. While suggestions are on, the typed words are passed through the worker to DuckDuckGo; they are posted in the request body and not stored. Shortcut icons are fetched by host name from Google, through the worker. Pictures are passed through the worker, so browsers never contact NASA or Microsoft.
+Everything a visitor saves (shortcuts, shortcodes, settings, recent searches) stays in their browser's `localStorage`. There are no accounts, analytics, cookies or third-party scripts. Searches go straight from the browser to the chosen engine. While suggestions are on, the typed words are passed through the worker to DuckDuckGo; they are posted in the request body and not stored. Selecting SearXNG turns off these web suggestions. Shortcut icons are fetched by host name from Google, through the worker. Pictures are passed through the worker, so browsers never contact NASA or Microsoft.
 
 ## API
 
